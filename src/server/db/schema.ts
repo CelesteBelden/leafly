@@ -313,3 +313,20 @@ export const knowledgeChecks = pgTable("knowledge_checks", {
   total: integer("total").notNull(),
   takenAt: timestamp("taken_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * A Categorization rule Claude suggested from Transaction history. The owner accepts it (it's
+ * then saved like any other rule) or rejects it (so it isn't suggested again).
+ */
+export const ruleSuggestions = pgTable("rule_suggestions", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  plaidEnv: text("plaid_env").notNull(),
+  contains: text("contains").notNull(),
+  category: text("category").notNull(),
+  /** Claude's one-sentence reason, for the owner. */
+  reason: text("reason").notNull(),
+  /** "pending", "accepted" or "rejected". */
+  status: text("status").notNull().default("pending"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+});
