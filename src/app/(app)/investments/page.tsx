@@ -67,6 +67,10 @@ async function Investments({ searchParams }: { searchParams: PageProps<"/investm
         <Link href="/investments/funds" className="text-emerald-700 underline dark:text-emerald-400">
           Funds and their Look-through allocations
         </Link>
+        {" · "}
+        <Link href="/investments/strategies" className="text-emerald-700 underline dark:text-emerald-400">
+          Strategy explorer
+        </Link>
       </p>
 
       <DriftSection p={p} />
