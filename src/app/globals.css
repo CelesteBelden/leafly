@@ -3,11 +3,17 @@
 /*
  * Chart colors (dataviz reference palette), validated with its validate_palette.js against
  * these surfaces: series #257de0 / #338ced, negative #ec4647 / #eb6263 - all checks pass.
+ * Slots 2-5 (series is slot 1) pass too, in this order; in light mode they're under 3:1
+ * contrast, so any chart using them needs a legend and a table view (the relief rule).
  */
 :root {
   --background: #ffffff;
   --foreground: #171717;
   --viz-series: #257de0;
+  --viz-2: #f47230;
+  --viz-3: #00b894;
+  --viz-4: #f2a600;
+  --viz-5: #ee7fac;
   --viz-negative: #ec4647;
   --viz-grid: #e7e7e7;
   --viz-axis: #c2c2c2;
@@ -29,6 +35,10 @@
     --background: #0a0a0a;
     --foreground: #ededed;
     --viz-series: #338ced;
+    --viz-2: #e76624;
+    --viz-3: #00a888;
+    --viz-4: #d28e05;
+    --viz-5: #e24d8b;
     --viz-negative: #eb6263;
     --viz-grid: #303030;
     --viz-axis: #474747;

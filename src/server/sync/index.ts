@@ -8,6 +8,7 @@ import {
   type Deps,
 } from "../connections";
 import { categorizeAll } from "../categories";
+import { recordSnapshot } from "../net-worth";
 import { connections, plaidPayloads, transactions } from "../db/schema";
 import type { Db } from "../db";
 import type { Plaid } from "../plaid/client";
@@ -57,6 +58,8 @@ export function syncAll(deps: Deps): Promise<ConnectionSyncResult[]> {
     const results: ConnectionSyncResult[] = [];
     for (const c of list) results.push(await syncOne(deps, c));
     await recategorize(deps.db);
+    // Net worth over time. A failed Connection keeps its last known Balances, the best there is.
+    await recordSnapshot(deps.db, envOf(deps), deps.now?.() ?? new Date());
     return results;
   });
 }

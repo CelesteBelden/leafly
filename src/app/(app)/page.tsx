@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { NetWorthChart } from "@/components/charts/net-worth-chart";
+import { NET_WORTH_SERIES } from "@/components/charts/net-worth-series";
 import { Term } from "@/components/glossary/term";
 import { Tile } from "@/components/tile";
 import { formatMoney, formatMoneyTile, isLiability, summarizeBalances } from "@/server/balances";
 import { listConnections } from "@/server/connections";
 import { getDb } from "@/server/db";
+import { dailyNetWorth, type NetWorthPoint } from "@/server/net-worth";
 import { plaidEnv, PlaidConfigError } from "@/server/plaid/client";
 
 export default function DashboardPage() {
@@ -19,6 +22,64 @@ export default function DashboardPage() {
   );
 }
 
+const longDay = (d: string) =>
+  new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+
+function NetWorthOverTime({ points }: { points: NetWorthPoint[] }) {
+  const shown = NET_WORTH_SERIES.filter((s) => points.some((p) => p[s.key] !== 0));
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-xl font-semibold">
+        <Term name="Net worth" /> over time
+      </h2>
+      {points.length < 2 ? (
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          Leafly records your Net worth after every Sync.{" "}
+          {points.length === 0
+            ? "The first snapshot comes with the next Sync."
+            : `The first was on ${longDay(points[0].date)}; the chart appears once there are two days.`}
+        </p>
+      ) : (
+        <>
+          <NetWorthChart points={points} />
+          <details className="text-sm">
+            <summary className="cursor-pointer text-zinc-600 underline dark:text-zinc-400">Show as a table</summary>
+            <div className="mt-2 max-h-96 overflow-auto">
+              <table className="w-full min-w-lg text-left">
+                <thead className="text-zinc-500">
+                  <tr>
+                    <th className="py-1 pr-4 font-medium">Date</th>
+                    <th className="py-1 pr-4 text-right font-medium">Net worth</th>
+                    {shown.map((s) => (
+                      <th key={s.key} className="py-1 pr-4 text-right font-medium">
+                        {s.name}
+                        {s.owed ? " (owed)" : ""}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...points].reverse().map((p) => (
+                    <tr key={p.date} className="border-t border-zinc-100 tabular-nums dark:border-zinc-800">
+                      <td className="py-1 pr-4">{longDay(p.date)}</td>
+                      <td className="py-1 pr-4 text-right font-medium">{formatMoney(p.netWorth)}</td>
+                      {shown.map((s) => (
+                        <td key={s.key} className="py-1 pr-4 text-right">
+                          {formatMoney(p[s.key])}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </>
+      )}
+    </section>
+  );
+}
+
 async function Overview() {
   await connection();
   let env: string;
@@ -29,7 +90,8 @@ async function Overview() {
     throw e;
   }
   // Only the active Plaid environment: Sandbox test data never mixes with real balances.
-  const list = (await listConnections(await getDb())).filter((c) => c.plaidEnv === env);
+  const db = await getDb();
+  const list = (await listConnections(db)).filter((c) => c.plaidEnv === env);
   if (list.length === 0) {
     return (
       <p className="text-zinc-600 dark:text-zinc-400">
@@ -54,6 +116,8 @@ async function Overview() {
           note={s.loans > 0 ? "Credit cards and loans" : "Credit cards"}
         />
       </section>
+
+      <NetWorthOverTime points={await dailyNetWorth(db, env)} />
 
       <section className="flex flex-col gap-6">
         <h2 className="text-xl font-semibold">

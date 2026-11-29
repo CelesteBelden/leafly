@@ -2,7 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vit
 import { PlaidError } from "plaid";
 import { eq } from "drizzle-orm";
 import { openDb, type Db } from "../db";
-import { accounts, connections, notifications, plaidPayloads, transactions } from "../db/schema";
+import { accounts, connections, netWorthSnapshots, notifications, plaidPayloads, transactions } from "../db/schema";
+import { dailyNetWorth } from "../net-worth";
 import { accessTokenSecret, type Deps } from "../connections";
 import type { Plaid } from "../plaid/client";
 import type { SecretStore } from "../secret-store";
@@ -67,6 +68,7 @@ const CONN = "00000000-0000-4000-8000-000000000001";
 beforeAll(async () => ({ db, close } = await openDb()));
 afterAll(() => close());
 beforeEach(async () => {
+  await db.delete(netWorthSnapshots);
   await db.delete(notifications);
   await db.delete(plaidPayloads);
   await db.delete(transactions);
@@ -186,6 +188,9 @@ describe("syncAll", () => {
     const results = await syncAll(depsWith(plaid));
     expect(results.map((r) => r.institutionName)).toEqual(["First Platypus Bank"]);
     expect(await transactionCounts(db)).toEqual(new Map([[CONN, 1]]));
+    // A Net worth snapshot of the synced Balances (checking $100), for this environment only.
+    expect(await dailyNetWorth(db, "sandbox")).toMatchObject([{ cash: 100, netWorth: 100 }]);
+    expect(await dailyNetWorth(db, "production")).toEqual([]);
   });
 
   test("concurrent Syncs run one after another, never interleaved", async () => {
