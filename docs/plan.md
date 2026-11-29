@@ -1,0 +1,98 @@
+# Leafly plan
+
+Agreed 2026-11-28 in a planning grilling session. Terms are defined in [GLOSSARY.md](../GLOSSARY.md); hard-to-reverse decisions are in [docs/adr/](adr/). Work is tracked as GitHub issues labelled `task` or `bug`, and each issue's first line names its roadmap step.
+
+## Product
+
+- **One owner, forever.** There are no user accounts. Locally the app is reachable only from the owner's PC, and the PIN guards sensitive actions.
+- **Runs locally on Windows**, built so it can move to Vercel and Neon later without a rewrite ([ADR-0004](adr/0004-postgres-via-pglite-locally-neon-later.md), [ADR-0005](adr/0005-claude-code-cli-as-local-ai-runtime.md)).
+- **Uses official terms everywhere**, from the glossary. Every glossary term shown in the UI has a hover explanation that links to its Lesson.
+- **Not financial advice.** Leafly is a personal learning and analysis tool.
+
+## Stack
+
+TypeScript, Next.js (bound to localhost only), Postgres through PGlite and Drizzle, Plaid's Node client, and the Claude Code CLI started from the app.
+
+## Swappable modules
+
+Each of these sits behind one interface so the cloud version is a swap, not a rewrite:
+
+| Module | Local | Cloud (later) |
+|---|---|---|
+| Database | PGlite | Neon |
+| AI runner | `claude -p` with Leafly's tools | Claude Agent SDK and an API key |
+| Secret store | Windows DPAPI | Encrypted environment variables |
+| Scheduler | Hourly while the PC is awake | Vercel Cron and Plaid webhooks |
+| Owner check | Localhost only | Real login for the single owner |
+
+## Behaviour agreed so far
+
+**Sync**
+- Runs hourly while the PC is awake, whenever the app is opened, and from a Sync button.
+- Every Connection requests 24 months of history.
+- History is append-only ([ADR-0006](adr/0006-financial-history-is-append-only.md)).
+
+**Categories**
+- Plaid's categories are the starting point.
+- The owner can re-categorise any Transaction, and each correction becomes a Categorization rule.
+- Claude suggests new rules, and the owner accepts or rejects each one.
+
+**Notifications** (Windows) are sent only for:
+- a Connection that needs Re-authentication
+- a Sync that fails repeatedly
+- an Unusual charge
+- a new Proposal ready to review
+
+**PIN**
+- Six digits, set on first run, stored only as a hash.
+- Five wrong attempts lock it for 15 minutes.
+- Required for an Approval, a Policy revision, and adding or removing a Connection.
+
+**Data sent to Claude**
+- Account numbers and personal identity data are masked.
+- Tools return summaries by default, and individual Transactions only when Claude asks for them.
+
+**Investments page**
+- The navigation bar along the top has an Investments tab, broken down by Asset class: stocks, bonds, cash, real estate, crypto, and other.
+- Each Fund counts by its Look-through allocation ([ADR-0008](adr/0008-funds-counted-by-look-through-allocation.md)).
+- Each Asset class view has a **Generate proposal** button. **Rebalance whole portfolio** sits at the top.
+- Every Proposal is checked against the whole Portfolio's Target allocation and the cash actually available before it's shown.
+
+**IPS and Strategies**
+- The IPS (`data/investment-policy.md`) drives Actionable proposals.
+- The Strategy explorer shows what each well-known Strategy would do with the real Portfolio.
+- The owner can adopt any Strategy through a Policy revision. Each revision shows a before-and-after comparison, needs the PIN, and is kept in version history.
+
+**Proposals**
+- Claude only drafts Proposals ([ADR-0002](adr/0002-claude-proposes-the-owner-decides.md)).
+- An Approval produces an Order ticket, which the owner places at Fidelity ([ADR-0003](adr/0003-owner-places-fidelity-orders.md)).
+- Valuations use Plaid's closing prices. Proposals fetch a fresh quote and record it, along with when it was taken.
+- A Proposal expires at the end of the next trading day.
+- An Approval with no Fill found within 3 trading days is flagged as an Unmatched approval.
+
+**Learning**
+- Concept cards appear the first time a term is met.
+- Every Lesson follows the same layout: TL;DR, an explain-like-I'm-5 analogy, a diagram, the owner's own numbers, and a three-question Knowledge check generated from real data.
+- The Learn page tracks Levels by topic. No feature is locked behind a quiz.
+- Claude writes diagrams as Mermaid and charts as structured data, and the app draws both; Claude never returns raw HTML.
+- The teaching style lives in a Leafly skill inside the repo, which the AI runner loads.
+
+## Roadmap
+
+1. **Plaid connection test.** Scaffold the app, link a sandbox Connection, sync Transactions and Holdings into the database, add the PIN, set up scheduled Sync, then link Columbia Bank and Fidelity for real. If live data can't be made to work, nothing else matters.
+2. **Dashboard.** Accounts and Balances, Transactions, Categories, spending, Net worth, Recurring charges, Unusual charges, and glossary hover explanations.
+3. **AI panel and learning.** The AI runner with read-only tools, the teaching skill, Concept cards, Lessons, Knowledge checks, and the Learn page.
+4. **Investments tab.** Asset class views, Look-through allocations, Drift, Expense ratios, Concentration risk, the IPS, and the Strategy explorer.
+5. **Proposals and Approval.** Generate proposal, Rebalance whole portfolio, PIN Approval, Order tickets, Reconciliation, expiry, and Policy revisions.
+6. **Budgets and tax ideas.** Budgets per Category, and tax-aware ideas such as harvesting losses to offset gains.
+7. **Later.** Deployment to Vercel and Neon. One-tap Approval if a personal brokerage account is opened at a broker with a trading API.
+
+## Open research questions
+
+These are facts to confirm before or during step 1, not decisions:
+
+- Does Plaid reliably connect Fidelity NetBenefits 401(k) and HSA accounts, including all Holdings? Quicken users report missing Holdings, and the HSA appearing only under "Fidelity Investments".
+- Does Plaid support Columbia Bank (Pacific Northwest, formerly Umpqua), including its own login page (OAuth)?
+- Does Plaid's Trial plan include the Investments product?
+- Do banks with their own login page (OAuth) work with a `localhost` redirect in Production, or only through Link's popup flow?
+- What are the limits of Finnhub's free tier (or an alternative) for current US stock and ETF quotes?
