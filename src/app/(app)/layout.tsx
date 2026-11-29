@@ -2,7 +2,9 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { AiPanel } from "@/components/ai/ai-panel";
+import { ConceptCard } from "@/components/glossary/concept-card";
 import { SyncOnOpen } from "@/components/connections/sync-on-open";
+import { seenConceptCards } from "@/server/concept-cards";
 import { getDb } from "@/server/db";
 import { isPinSet } from "@/server/pin";
 
@@ -26,11 +28,13 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
 
 async function RequirePin({ children }: { children: ReactNode }) {
   await connection();
-  if (!(await isPinSet(await getDb()))) redirect("/setup");
+  const db = await getDb();
+  if (!(await isPinSet(db))) redirect("/setup");
   return (
     <>
       {children}
       <AiPanel />
+      <ConceptCard seen={await seenConceptCards(db)} />
     </>
   );
 }

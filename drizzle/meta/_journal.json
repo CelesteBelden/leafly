@@ -85,6 +85,13 @@
       "when": 1795981814496,
       "tag": "0011_parched_jack_flag",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795982627318,
+      "tag": "0012_rapid_lord_hawal",
+      "breakpoints": true
     }
   ]
 }
