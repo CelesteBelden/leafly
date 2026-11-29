@@ -4,7 +4,8 @@ import { z } from "zod";
 import { summarizeBalances } from "../balances";
 import type { Db } from "../db";
 import { accounts, connections, holdings, securities } from "../db/schema";
-import { confirmedAllocations } from "../fund-facts";
+import { concentration, fundCosts } from "../costs";
+import { confirmedAllocations, listFunds } from "../fund-facts";
 import { drift, ipsFile, IpsError, loadIps } from "../ips";
 import { dailyNetWorth, localDate } from "../net-worth";
 import { loadPortfolio } from "../portfolio";
@@ -195,6 +196,48 @@ export function createToolServer(db: Db, env: string, now = new Date(), ipsPath 
             pastAllowedDrift: r.outside,
           }),
         })),
+      });
+    },
+  );
+
+  server.registerTool(
+    "get_costs_and_concentration",
+    {
+      description:
+        "Each Fund's confirmed Expense ratio (percent) and yearly cost in dollars, the Portfolio's weighted Expense ratio, and Concentration risk: the largest Securities and sectors by share of the Portfolio, and anything above the IPS's limits (broad index Funds are exempt from the single-Security limit).",
+      annotations: readOnly,
+    },
+    async () => {
+      const p = await loadPortfolio(db, env, await confirmedAllocations(db));
+      const funds = await listFunds(db, env);
+      let ips;
+      try {
+        ips = await loadIps(ipsPath);
+      } catch (e) {
+        if (!(e instanceof IpsError)) throw e;
+      }
+      const limits = ips?.limits ?? null;
+      const c = fundCosts(funds, p.total, limits);
+      const broad = new Set(funds.filter((f) => f.facts?.confirmedAt && f.facts.broadIndex).map((f) => f.securityId));
+      const k = concentration(p, ips ? drift(p, ips.targets) : [], limits, broad);
+      const pc = (n: number) => Math.round(n * 10000) / 100;
+      return json({
+        limitsPercent: limits && {
+          highestExpenseRatio: limits.maxExpenseRatio === null ? null : pc(limits.maxExpenseRatio),
+          largestSingleSecurity: limits.maxSecurity === null ? null : pc(limits.maxSecurity),
+          largestSector: limits.maxSector === null ? null : pc(limits.maxSector),
+        },
+        expenseRatios: {
+          yearlyCost: Math.round(c.yearlyCost * 100) / 100,
+          weightedPercent: Math.round(c.weighted * 1e6) / 1e4,
+          fundsWithoutConfirmedExpenseRatio: c.unknown,
+          funds: c.funds.map((f) => ({ ticker: f.ticker, name: f.name, value: f.value, expenseRatioPercent: f.expenseRatio === null ? null : pc(f.expenseRatio), yearlyCost: f.yearlyCost, aboveLimit: f.overLimit })),
+        },
+        concentration: {
+          largestSecurities: k.securities.slice(0, 10).map((s) => ({ ticker: s.ticker, name: s.name, percent: pc(s.share), exemptFromLimitAs: s.exempt, aboveLimit: s.overLimit })),
+          sectors: k.sectors.map((s) => ({ sector: s.sector, percent: pc(s.share), aboveLimit: s.overLimit })),
+          assetClassesAboveCeiling: k.assetClasses.map((a) => ({ assetClass: a.assetClass, percent: pc(a.share), ceilingPercent: pc(a.ceiling) })),
+        },
       });
     },
   );

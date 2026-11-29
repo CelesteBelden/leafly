@@ -37,7 +37,19 @@ export function LookUpFunds({ count }: { count: number }) {
 }
 
 /** Confirm Claude's figures for one Fund, or enter your own. */
-export function FundFactsEditor({ securityId, allocation, expenseRatio, canConfirm }: { securityId: string; allocation: Allocation | null; expenseRatio: string | null; canConfirm: boolean }) {
+export function FundFactsEditor({
+  securityId,
+  allocation,
+  expenseRatio,
+  broadIndex,
+  canConfirm,
+}: {
+  securityId: string;
+  allocation: Allocation | null;
+  expenseRatio: string | null;
+  broadIndex: boolean;
+  canConfirm: boolean;
+}) {
   const [pending, start] = useTransition();
   const [confirmState, setConfirmState] = useState(idle);
   const [saveState, save, saving] = useActionState(saveFundAction, idle);
@@ -65,6 +77,10 @@ export function FundFactsEditor({ securityId, allocation, expenseRatio, canConfi
           <label className="flex flex-col gap-0.5 text-xs">
             Expense ratio %
             <input name="expenseRatio" type="number" min="0" max="5" step="0.001" defaultValue={expenseRatio ?? ""} className="w-24 rounded border border-zinc-300 bg-transparent px-2 py-1 text-sm dark:border-zinc-700" />
+          </label>
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" name="broadIndex" value="1" defaultChecked={broadIndex} />
+            Tracks a broad market index (such as a total-market or S&amp;P 500 index)
           </label>
           <button type="submit" disabled={saving} className={`${button} self-start`}>
             Save and confirm

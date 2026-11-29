@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { expect, test } from "vitest";
-import { drift, loadIps, parseTargets } from "./ips";
+import { drift, loadIps, parseLimits, parseTargets } from "./ips";
 import { groupPortfolio } from "./portfolio";
 
 const example = readFileSync(path.join(process.cwd(), "data", "investment-policy.md.example"), "utf8");
@@ -44,4 +44,12 @@ test("Drift is measured over the split part of the Portfolio, against the Target
   expect(row("Cash")).toMatchObject({ current: 0, target: 0.05, outside: true });
   expect(row("Crypto")).toMatchObject({ target: 0, allowedDrift: null, outside: true });
   expect(row("Real estate").outside).toBe(false);
+});
+
+test("the IPS's Limits table is optional, and each limit must be one Leafly checks", () => {
+  expect(parseLimits(example)).toEqual({ maxExpenseRatio: 0.002, maxSecurity: 0.1, maxSector: 0.25 });
+  expect(parseLimits("# IPS")).toEqual({ maxExpenseRatio: null, maxSecurity: null, maxSector: null });
+  const limits = (rows: string) => `## Limits\n\n| Limit | Value |\n|---|---|\n${rows}`;
+  expect(() => parseLimits(limits("| Most coffee | 3% |"))).toThrow(/isn't one Leafly checks/);
+  expect(() => parseLimits(limits("| Largest sector | a lot |"))).toThrow(/should be a percentage/);
 });

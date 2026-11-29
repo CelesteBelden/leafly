@@ -31,6 +31,8 @@ export type PortfolioHolding = {
   ticker: string | null;
   name: string | null;
   type: string | null;
+  /** Plaid's sector, for Securities that aren't Funds. */
+  sector: string | null;
   quantity: number | null;
   price: number | null;
   value: number;
@@ -50,7 +52,7 @@ export type Portfolio = {
 
 /** Groups Holdings by Asset class. Pure, for testing. */
 export function groupPortfolio(
-  list: (PortfolioHolding & { sector: string | null; isCashEquivalent: boolean | null })[],
+  list: (PortfolioHolding & { isCashEquivalent: boolean | null })[],
   allocations: Map<string, Allocation>,
 ): Portfolio {
   const classes = ASSET_CLASSES.map((assetClass) => ({ assetClass, value: 0, slices: [] as Slice[] }));
@@ -60,8 +62,8 @@ export function groupPortfolio(
     entry.value += h.value * share;
   };
   const unsplit: PortfolioHolding[] = [];
-  for (const { sector, isCashEquivalent, ...h } of list) {
-    if (!isFund(h.type)) add(assetClassOf({ type: h.type, sector, isCashEquivalent }), h, 1);
+  for (const { isCashEquivalent, ...h } of list) {
+    if (!isFund(h.type)) add(assetClassOf({ type: h.type, sector: h.sector, isCashEquivalent }), h, 1);
     else {
       const a = allocations.get(h.securityId);
       if (!a) unsplit.push(h);

@@ -19,6 +19,16 @@ These values are placeholders, not advice.
 | Bonds | 15% | ±5% |
 | Cash | 5% | ±3% |
 
+## Limits
+
+Leafly checks the Portfolio against these.
+
+| Limit | Value |
+|---|---|
+| Highest Expense ratio | 0.20% |
+| Largest single Security | 10% |
+| Largest sector | 25% |
+
 ## Rules
 
 - Prefer low-cost index Funds with an Expense ratio under 0.20%.

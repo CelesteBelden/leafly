@@ -23,6 +23,7 @@ const LookupSchema = z.object({
         .nullable()
         .describe("Percent of the Fund in each Asset class, adding up to 100; null if you couldn't find it"),
       expenseRatio: z.number().min(0).max(5).nullable().describe("The yearly Expense ratio as a percent, such as 0.03; null if not found"),
+      broadIndex: z.boolean().describe("True if the Fund tracks a broad market index, such as a total-market or S&P 500 index"),
       asOf: z.string().nullable().describe("Only the date the source gives for these figures, such as 2026-09-30; null if none"),
       sources: z.array(z.string()).describe("URLs of the pages the figures came from"),
       note: z.string().describe("One sentence for the owner, such as what the Fund is or what you couldn't find"),
@@ -104,6 +105,7 @@ export function lookUpFunds(db: Db, env: string, runner: AiRunner): Promise<numb
       const values = {
         allocation: allocation ?? null,
         expenseRatio: r.expenseRatio === null ? null : String(r.expenseRatio),
+        broadIndex: r.broadIndex,
         sources: r.sources.filter((u) => /^https?:\/\//.test(u)).slice(0, 5),
         asOf: r.asOf?.slice(0, 60) ?? null,
         note: r.note.slice(0, 400),
@@ -132,10 +134,16 @@ export async function confirmFundFacts(db: Db, securityId: string): Promise<void
 }
 
 /** The owner enters or corrects the figures, which counts as confirming them. */
-export async function saveFundFacts(db: Db, securityId: string, percents: Partial<Record<AssetClass, number>>, expenseRatio: number | null): Promise<void> {
+export async function saveFundFacts(
+  db: Db,
+  securityId: string,
+  percents: Partial<Record<AssetClass, number>>,
+  expenseRatio: number | null,
+  broadIndex = false,
+): Promise<void> {
   const allocation = toAllocation(percents);
   if (!allocation) throw new FundFactsError("The Asset class percentages must add up to 100.");
   if (expenseRatio !== null && !(expenseRatio >= 0 && expenseRatio <= 5)) throw new FundFactsError("Enter the Expense ratio as a percent between 0 and 5, such as 0.03.");
-  const values = { allocation, expenseRatio: expenseRatio === null ? null : String(expenseRatio), source: "owner", updatedAt: new Date(), confirmedAt: new Date() };
+  const values = { allocation, expenseRatio: expenseRatio === null ? null : String(expenseRatio), broadIndex, source: "owner", updatedAt: new Date(), confirmedAt: new Date() };
   await db.insert(fundFacts).values({ securityId, ...values }).onConflictDoUpdate({ target: fundFacts.securityId, set: values });
 }

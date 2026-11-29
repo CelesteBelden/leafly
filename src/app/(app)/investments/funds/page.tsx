@@ -77,6 +77,7 @@ function FundRow({ f }: { f: Fund }) {
               </span>{" "}
               {allocation ? split(allocation) : "no Look-through allocation found"}
               {facts.expenseRatio !== null && <> · Expense ratio {Number(facts.expenseRatio)}%</>}
+              {facts.broadIndex && <> · Broad index Fund</>}
             </p>
             {facts.note && facts.source === "claude" && <p className="text-zinc-600 dark:text-zinc-400">{facts.note}</p>}
             {(sources.length > 0 || facts.asOf) && (
@@ -96,6 +97,7 @@ function FundRow({ f }: { f: Fund }) {
         securityId={f.securityId}
         allocation={allocation}
         expenseRatio={facts?.expenseRatio ?? null}
+        broadIndex={facts?.broadIndex ?? false}
         canConfirm={!!allocation && !facts?.confirmedAt}
       />
     </li>

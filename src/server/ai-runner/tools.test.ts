@@ -53,7 +53,7 @@ const call = async (name: string, args: Record<string, unknown> = {}) => {
 test("every tool is read-only", async () => {
   const { tools } = await client.listTools();
   expect(tools.map((t) => t.name).sort()).toEqual([
-    "get_asset_allocation", "get_balances", "get_holdings", "get_net_worth_history", "get_recurring_charges", "get_spending", "list_transactions",
+    "get_asset_allocation", "get_balances", "get_costs_and_concentration", "get_holdings", "get_net_worth_history", "get_recurring_charges", "get_spending", "list_transactions",
   ]);
   for (const t of tools) expect(t.annotations?.readOnlyHint).toBe(true);
 });
@@ -95,4 +95,11 @@ test("the Asset allocation tool reports Drift from the IPS, with Funds not yet s
   expect(r.fundsNotYetSplit).toEqual({ value: 5000, funds: ["Vanguard Total Stock Market ETF"] });
   expect(r.assetClasses.find((c: { assetClass: string }) => c.assetClass === "Stocks")).toMatchObject({ percent: 0, targetPercent: 80, driftPoints: -80, pastAllowedDrift: true });
   expect(JSON.stringify(r)).not.toMatch(/1111|mask/);
+});
+
+test("the costs and concentration tool reads the IPS's limits", async () => {
+  const r = await call("get_costs_and_concentration");
+  expect(r.limitsPercent).toEqual({ highestExpenseRatio: 0.2, largestSingleSecurity: 10, largestSector: 25 });
+  expect(r.concentration.largestSecurities[0]).toMatchObject({ ticker: "VTI", percent: 100, aboveLimit: true });
+  expect(r.expenseRatios.fundsWithoutConfirmedExpenseRatio).toBe(1);
 });
