@@ -1,20 +1,15 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "./db";
 import { accounts, connections, holdings, securities } from "./db/schema";
+import { ASSET_CLASSES, type Allocation, type AssetClass } from "./asset-classes";
+
+export { ASSET_CLASSES, assetClassSlug, type Allocation, type AssetClass } from "./asset-classes";
 
 /**
  * The Portfolio by Asset class (docs/adr/0008). Securities that aren't Funds are placed by
  * Plaid's type; each Fund is split by its confirmed Look-through allocation, and a Fund with
  * none yet is "not yet split" and left out of the Asset class totals rather than guessed.
  */
-
-export const ASSET_CLASSES = ["Stocks", "Bonds", "Cash", "Real estate", "Crypto", "Other"] as const;
-export type AssetClass = (typeof ASSET_CLASSES)[number];
-/** A Fund's split across Asset classes, as fractions that add up to 1. */
-export type Allocation = Partial<Record<AssetClass, number>>;
-
-/** Lowercase, hyphenated, for URLs: "Real estate" as "real-estate". */
-export const assetClassSlug = (c: AssetClass) => c.toLowerCase().replace(/ /g, "-");
 
 export const isFund = (type: string | null) => type === "etf" || type === "mutual fund";
 

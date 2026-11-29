@@ -5,6 +5,7 @@ import { Term } from "@/components/glossary/term";
 import { Tile } from "@/components/tile";
 import { formatMoney, formatMoneyTile } from "@/server/balances";
 import { getDb } from "@/server/db";
+import { confirmedAllocations } from "@/server/fund-facts";
 import { plaidEnv, PlaidConfigError } from "@/server/plaid/client";
 import { ASSET_CLASSES, assetClassSlug, loadPortfolio, type Portfolio, type Slice } from "@/server/portfolio";
 
@@ -30,7 +31,8 @@ async function Investments({ searchParams }: { searchParams: PageProps<"/investm
     if (e instanceof PlaidConfigError) return <p role="alert" className="text-red-700 dark:text-red-400">{e.message}</p>;
     throw e;
   }
-  const p = await loadPortfolio(await getDb(), env);
+  const db = await getDb();
+  const p = await loadPortfolio(db, env, await confirmedAllocations(db));
   const count = p.classes.reduce((n, c) => n + c.slices.filter((s) => s.share === 1).length, 0) + p.unsplit.length + splitFunds(p);
   if (count === 0) {
     return (
@@ -58,6 +60,11 @@ async function Investments({ searchParams }: { searchParams: PageProps<"/investm
       </div>
 
       <Allocation p={p} selected={selected} />
+      <p className="-mt-4 text-sm">
+        <Link href="/investments/funds" className="text-emerald-700 underline dark:text-emerald-400">
+          Funds and their Look-through allocations
+        </Link>
+      </p>
 
       <nav aria-label="Asset class views" className="flex flex-wrap gap-2 text-sm">
         <ViewLink href="/investments" current={!selected}>
@@ -88,7 +95,10 @@ async function Investments({ searchParams }: { searchParams: PageProps<"/investm
           <h2 className="text-xl font-semibold">Funds not yet split</h2>
           <p className="max-w-2xl text-sm text-zinc-600 dark:text-zinc-400">
             A <Term name="Fund" /> is a wrapper, not an <Term name="Asset class" />. Each one counts toward the Asset classes it
-            holds once its <Term name="Look-through allocation" /> is confirmed. Until then it&apos;s left out of the Asset class totals.
+            holds once its <Term name="Look-through allocation" /> is confirmed. Until then it&apos;s left out of the Asset class totals.{" "}
+            <Link href="/investments/funds" className="text-emerald-700 underline dark:text-emerald-400">
+              Look up and confirm Funds
+            </Link>
           </p>
           <Slices list={p.unsplit.map((h) => ({ ...h, share: 1, sliceValue: h.value }))} />
         </section>
