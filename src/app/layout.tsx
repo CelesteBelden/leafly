@@ -36,6 +36,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Link href="/transactions" className="hover:underline">Transactions</Link>
             <Link href="/spending" className="hover:underline">Spending</Link>
             <Link href="/recurring" className="hover:underline">Recurring</Link>
+            <Link href="/investments" className="hover:underline">Investments</Link>
             <Link href="/connections" className="hover:underline">Connections</Link>
             <Link href="/learn" className="hover:underline">Learn</Link>
             <span className="ml-auto">
