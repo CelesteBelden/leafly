@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { PlaidError } from "plaid";
 import { openDb, type Db } from "../db";
-import { accounts, appSettings, connections, plaidPayloads, transactions } from "../db/schema";
+import { accounts, appSettings, connections, notifications, plaidPayloads, transactions } from "../db/schema";
 import { accessTokenSecret, type Deps } from "../connections";
 import type { Plaid } from "../plaid/client";
 import type { Scheduler } from "../scheduler";
@@ -33,7 +33,7 @@ const CONN = "00000000-0000-4000-8000-0000000000bb";
 beforeAll(async () => ({ db, close } = await openDb()));
 afterAll(() => close());
 beforeEach(async () => {
-  for (const t of [plaidPayloads, transactions, accounts, appSettings, connections]) await db.delete(t);
+  for (const t of [notifications, plaidPayloads, transactions, accounts, appSettings, connections]) await db.delete(t);
   secrets = new MemorySecrets();
   await db.insert(connections).values({ id: CONN, plaidItemId: "item-s", institutionId: "ins_1", institutionName: "First Platypus Bank", kind: "bank", plaidEnv: "sandbox" });
   await secrets.set(accessTokenSecret(CONN), "access-sandbox-s");

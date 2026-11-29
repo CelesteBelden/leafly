@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { PlaidError } from "plaid";
 import { openDb, type Db } from "../db";
-import { accounts, appSettings, connections, plaidPayloads } from "../db/schema";
+import { accounts, appSettings, connections, notifications, plaidPayloads } from "../db/schema";
 import type { Plaid } from "../plaid/client";
 import type { SecretStore } from "../secret-store";
 import {
@@ -60,6 +60,7 @@ let deps: Deps;
 beforeAll(async () => ({ db, close } = await openDb()));
 afterAll(() => close());
 beforeEach(async () => {
+  await db.delete(notifications);
   await db.delete(plaidPayloads);
   await db.delete(accounts);
   await db.delete(connections);

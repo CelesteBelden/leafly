@@ -11,6 +11,7 @@ import { connections, plaidPayloads, transactions } from "../db/schema";
 import type { Db } from "../db";
 import type { Plaid } from "../plaid/client";
 import { pullInvestments, type InvestmentsSyncResult } from "./investments";
+import { checkConsentExpiry, recordSyncOutcome } from "./health";
 
 type SyncPage = Awaited<ReturnType<Plaid["transactions"]["sync"]>>;
 type PlaidTransaction = SyncPage["added"][number];
@@ -72,6 +73,7 @@ async function syncOne(
   c: { id: string; institutionName: string; kind: string },
 ): Promise<ConnectionSyncResult> {
   const base = { connectionId: c.id, institutionName: c.institutionName };
+  let result: ConnectionSyncResult;
   try {
     let tx: Awaited<ReturnType<typeof pullTransactions>>;
     try {
@@ -81,11 +83,15 @@ async function syncOne(
       tx = { added: 0, modified: 0, removed: 0, historyStatus: "NO_TRANSACTIONS" };
     }
     const investments = c.kind === "investment" ? await pullInvestments(deps, c.id) : undefined;
-    return { ...base, ok: true, ...tx, investments };
+    result = { ...base, ok: true, ...tx, investments };
   } catch (e) {
     if (!(e instanceof ConnectionError)) throw e;
-    return { ...base, ok: false, error: e.message, code: e.code };
+    result = { ...base, ok: false, error: e.message, code: e.code };
   }
+  // Health and notifications: Re-authentication needed, repeated failures, expiring consent.
+  await recordSyncOutcome(deps, c.id, result);
+  if (result.ok) await checkConsentExpiry(deps, c.id);
+  return result;
 }
 
 /**

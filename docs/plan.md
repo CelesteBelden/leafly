@@ -24,6 +24,7 @@ Each of these sits behind one interface so the cloud version is a swap, not a re
 | Secret store | Windows DPAPI | Encrypted environment variables |
 | Scheduler | Hourly while the PC is awake | Vercel Cron and Plaid webhooks |
 | Owner check | Localhost only | Real login for the single owner |
+| Notifier | Windows toasts (PowerShell WinRT) | Web push or email |
 
 ## Behaviour agreed so far
 

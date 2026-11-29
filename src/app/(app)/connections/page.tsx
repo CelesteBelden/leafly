@@ -9,6 +9,8 @@ import { getDb } from "@/server/db";
 import { recentTransactions, transactionCounts } from "@/server/sync";
 import { listHoldings } from "@/server/sync/investments";
 import { HoldingsTable } from "@/components/connections/holdings-table";
+import { ConnectionHealth } from "@/components/connections/connection-health";
+import { consentExpiresSoon } from "@/server/sync/health";
 
 export default function ConnectionsPage() {
   return (
@@ -69,6 +71,15 @@ async function ConnectionList() {
               {c.kind === "investment" ? "Investments" : "Bank"} · connected {c.createdAt.toLocaleDateString()}
             </span>
           </div>
+          <ConnectionHealth
+            connectionId={c.id}
+            institutionName={c.institutionName}
+            health={c.health}
+            lastError={c.lastError}
+            consecutiveFailures={c.consecutiveFailures}
+            consentExpiresAt={c.consentExpiresAt?.toISOString() ?? null}
+            consentExpiresSoon={consentExpiresSoon(c.consentExpiresAt)}
+          />
           {c.accounts.length === 0 ? (
             <p className="text-sm text-zinc-500">No Accounts fetched yet.</p>
           ) : (

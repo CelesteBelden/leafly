@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vit
 import { PlaidError } from "plaid";
 import { eq } from "drizzle-orm";
 import { openDb, type Db } from "../db";
-import { accounts, connections, plaidPayloads, transactions } from "../db/schema";
+import { accounts, connections, notifications, plaidPayloads, transactions } from "../db/schema";
 import { accessTokenSecret, type Deps } from "../connections";
 import type { Plaid } from "../plaid/client";
 import type { SecretStore } from "../secret-store";
@@ -67,6 +67,7 @@ const CONN = "00000000-0000-4000-8000-000000000001";
 beforeAll(async () => ({ db, close } = await openDb()));
 afterAll(() => close());
 beforeEach(async () => {
+  await db.delete(notifications);
   await db.delete(plaidPayloads);
   await db.delete(transactions);
   await db.delete(accounts);

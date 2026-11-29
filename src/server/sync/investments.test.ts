@@ -6,6 +6,7 @@ import {
   accounts,
   connections,
   holdings,
+  notifications,
   investmentTransactions,
   plaidPayloads,
   securities,
@@ -64,7 +65,7 @@ const NOW = new Date("2026-11-28T12:00:00Z");
 beforeAll(async () => ({ db, close } = await openDb()));
 afterAll(() => close());
 beforeEach(async () => {
-  for (const t of [plaidPayloads, investmentTransactions, holdings, securities, transactions, accounts, connections]) await db.delete(t);
+  for (const t of [notifications, plaidPayloads, investmentTransactions, holdings, securities, transactions, accounts, connections]) await db.delete(t);
   secrets = new MemorySecrets();
   await db.insert(connections).values({ id: CONN, plaidItemId: "item-inv", institutionId: "ins_12", institutionName: "Fidelity", kind: "investment", plaidEnv: "sandbox" });
   await secrets.set(accessTokenSecret(CONN), "access-sandbox-inv");
