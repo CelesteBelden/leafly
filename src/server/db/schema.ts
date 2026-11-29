@@ -212,3 +212,25 @@ export const plaidPayloads = pgTable(
   },
   (t) => [index("plaid_payloads_connection_idx").on(t.connectionId, t.receivedAt)],
 );
+
+/**
+ * Net worth and its parts, recorded after every Sync of all Connections. Append-only
+ * (docs/adr/0006): a new row each time, never updated; a day's snapshot is its latest row.
+ */
+export const netWorthSnapshots = pgTable(
+  "net_worth_snapshots",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    plaidEnv: text("plaid_env").notNull(),
+    /** The owner's local date when it was taken. */
+    date: date("date").notNull(),
+    cash: numeric("cash", { precision: 19, scale: 4 }).notNull(),
+    investments: numeric("investments", { precision: 19, scale: 4 }).notNull(),
+    otherAssets: numeric("other_assets", { precision: 19, scale: 4 }).notNull(),
+    creditCards: numeric("credit_cards", { precision: 19, scale: 4 }).notNull(),
+    loans: numeric("loans", { precision: 19, scale: 4 }).notNull(),
+    netWorth: numeric("net_worth", { precision: 19, scale: 4 }).notNull(),
+    takenAt: timestamp("taken_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("net_worth_snapshots_env_date_idx").on(t.plaidEnv, t.date, t.takenAt)],
+);
