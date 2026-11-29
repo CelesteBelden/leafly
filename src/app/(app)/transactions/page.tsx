@@ -4,10 +4,12 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Term } from "@/components/glossary/term";
 import { CategoryEditor } from "@/components/transactions/category-editor";
+import { RuleSuggestions } from "@/components/transactions/rule-suggestions";
 import { formatMoney } from "@/server/balances";
 import { CategoryError, categoryNames, loadRules, type Rule } from "@/server/categories";
 import { getDb } from "@/server/db";
 import { plaidEnv, PlaidConfigError } from "@/server/plaid/client";
+import { pendingSuggestions } from "@/server/rule-suggestions";
 import {
   listTransactions,
   parseFilters,
@@ -65,10 +67,11 @@ async function TransactionList({ searchParams }: { searchParams: PageProps<"/tra
     if (!(e instanceof CategoryError)) throw e;
     rulesError = e.message;
   }
-  const [options, { rows, hasMore }, names] = await Promise.all([
+  const [options, { rows, hasMore }, names, suggestions] = await Promise.all([
     transactionFilterOptions(db, env),
     listTransactions(db, env, f),
     categoryNames(db, rules),
+    pendingSuggestions(db, env),
   ]);
   if (options.accounts.length === 0) {
     return (
@@ -90,6 +93,8 @@ async function TransactionList({ searchParams }: { searchParams: PageProps<"/tra
           {rulesError} Until then, Categorization rules aren&apos;t applied to new Transactions.
         </p>
       )}
+      <RuleSuggestions pending={suggestions} rulesTerm={<Term name="Categorization rule">Categorization rules</Term>} />
+
       <datalist id="category-names">
         {names.map((n) => (
           <option key={n} value={n} />

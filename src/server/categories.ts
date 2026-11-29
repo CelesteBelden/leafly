@@ -68,7 +68,7 @@ export async function addRule(rule: Rule, file = rulesFile()): Promise<void> {
 }
 
 type Categorizable = { name: string; merchantName: string | null };
-const matches = (t: Categorizable, contains: string) => {
+export const matches = (t: Categorizable, contains: string) => {
   const needle = contains.toLowerCase();
   return t.name.toLowerCase().includes(needle) || !!t.merchantName?.toLowerCase().includes(needle);
 };
@@ -123,7 +123,7 @@ export async function categoryNames(db: Db, rules: Rule[]): Promise<string[]> {
   return [...names].sort((a, b) => a.localeCompare(b));
 }
 
-const tidy = (s: string) => s.trim().replace(/\s+/g, " ");
+export const tidy = (s: string) => s.trim().replace(/\s+/g, " ");
 
 /**
  * The owner re-categorises one Transaction. With `contains`, it's saved as a rule instead,
