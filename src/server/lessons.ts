@@ -27,7 +27,7 @@ export const LessonSchema = z.object({
 });
 
 export type Lesson = z.infer<typeof LessonSchema>;
-export type StoredLesson = { lesson: Lesson; createdAt: Date };
+export type StoredLesson = { id: number; lesson: Lesson; createdAt: Date };
 
 /** Checks Claude's Lesson, including that every answer points at a choice. */
 export function parseLesson(data: unknown): Lesson | null {
@@ -45,7 +45,7 @@ export async function latestLesson(db: Db, env: string, term: string): Promise<S
     .orderBy(desc(lessons.createdAt), desc(lessons.id))
     .limit(1);
   const lesson = row && parseLesson(row.content);
-  return lesson ? { lesson, createdAt: row.createdAt } : null;
+  return lesson ? { id: row.id, lesson, createdAt: row.createdAt } : null;
 }
 
 // One write per term at a time, so a double click or a second tab doesn't start another run.
