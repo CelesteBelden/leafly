@@ -7,7 +7,8 @@ import { Term } from "@/components/glossary/term";
 import { formatMoney } from "@/server/balances";
 import { getDb } from "@/server/db";
 import { plaidEnv } from "@/server/plaid/client";
-import { effectiveStatus, getProposal, type Check } from "@/server/proposals";
+import { effectiveStatus, fidelityLink, getProposal, type Check } from "@/server/proposals";
+import { DecideProposal } from "@/components/proposals/decide";
 import { scopeLabel, when } from "@/components/proposals/format";
 
 export default function ProposalPage({ params }: PageProps<"/proposals/[id]">) {
@@ -55,6 +56,56 @@ async function ProposalView({ params }: { params: Promise<{ id: string }> }) {
           </p>
         )}
       </header>
+
+      {["approved", "filled", "unmatched"].includes(status) && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-xl font-semibold">
+            <Term name="Order ticket">Order tickets</Term>
+          </h2>
+          <p className="max-w-2xl text-sm text-zinc-600 dark:text-zinc-400">
+            Approved {p.decidedAt && when(p.decidedAt)}. Place each Order at Fidelity exactly as below; Leafly matches it to the Fill in a
+            later Sync.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {p.trades.map((t) => (
+              <div key={t.id} className="flex flex-col gap-2 rounded-lg border border-zinc-200 p-4 text-sm dark:border-zinc-800">
+                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+                  <dt className="text-zinc-500">Account</dt>
+                  <dd>{t.account}</dd>
+                  <dt className="text-zinc-500">
+                    <Term name="Ticker symbol" />
+                  </dt>
+                  <dd className="font-mono font-medium">{t.tickerSymbol}</dd>
+                  <dt className="text-zinc-500">Action</dt>
+                  <dd className="font-medium">{t.action === "buy" ? "Buy" : "Sell"}</dd>
+                  <dt className="text-zinc-500">Quantity</dt>
+                  <dd>{shares(t.quantity)} shares</dd>
+                  <dt className="text-zinc-500">Order type</dt>
+                  <dd>{t.orderType === "limit" ? <Term name="Limit order" /> : "At the end-of-day price (mutual fund)"}</dd>
+                  {t.limitPrice && (
+                    <>
+                      <dt className="text-zinc-500">Limit price</dt>
+                      <dd className="tabular-nums">{formatMoney(t.limitPrice)}</dd>
+                    </>
+                  )}
+                  <dt className="text-zinc-500">About</dt>
+                  <dd className="tabular-nums">{t.estimatedValue ? formatMoney(t.estimatedValue) : "—"}</dd>
+                </dl>
+                <a
+                  href={fidelityLink(t.accountSubtype, t.securityType)}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="self-start text-emerald-700 underline dark:text-emerald-400"
+                >
+                  Place it at {fidelityLink(t.accountSubtype, t.securityType).includes("nb.fidelity") ? "Fidelity NetBenefits" : "Fidelity"}
+                </a>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {status === "proposed" && <DecideProposal id={p.id} canApprove={p.kind === "actionable"} />}
 
       <section className="flex max-w-2xl flex-col gap-2">
         <h2 className="text-xl font-semibold">Claude&apos;s reasoning</h2>

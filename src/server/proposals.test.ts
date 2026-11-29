@@ -4,7 +4,7 @@ import { openDb, type Db } from "./db";
 import { accounts, connections, holdings, securities } from "./db/schema";
 import { saveFundFacts } from "./fund-facts";
 import { parseLimits, parseTargets, type Ips } from "./ips";
-import { checkProposal, generateProposal, getProposal, limitFor, loadContext, type Draft, type PricedTrade } from "./proposals";
+import { approveProposal, checkProposal, fidelityLink, generateProposal, getProposal, limitFor, loadContext, rejectProposal, type Draft, type PricedTrade } from "./proposals";
 import type { QuoteProvider } from "./quotes";
 
 let db: Db;
@@ -142,4 +142,29 @@ test("checks catch buys the cash can't cover and trades that move an Asset class
 
 test("without an IPS there's no Proposal", async () => {
   await expect(generateProposal({ db, runner: runner(draft([])), quotes, notifier: silent }, "sandbox", "portfolio", null, now)).rejects.toThrow(/create data\/investment-policy.md/);
+});
+
+test("only an unexpired Actionable proposal can be approved, once; any proposed one can be rejected", async () => {
+  const make = (trades: Draft["trades"]) =>
+    generateProposal({ db, runner: runner(draft(trades)), quotes, notifier: silent }, "sandbox", "portfolio", ips, now);
+  const good = () => make([trade({ quantity: 10 })]);
+
+  const a = await good();
+  await expect(approveProposal(db, "sandbox", a, new Date("2026-12-01T22:00:00Z"))).rejects.toThrow(/is expired/);
+  await approveProposal(db, "sandbox", a, now);
+  expect((await getProposal(db, "sandbox", a))?.status).toBe("approved");
+  await expect(approveProposal(db, "sandbox", a, now)).rejects.toThrow(/is approved/);
+  await expect(approveProposal(db, "production", a, now)).rejects.toThrow(/doesn't exist/);
+
+  const e = await make([trade({ securityType: "option", quantity: 1 })]);
+  await expect(approveProposal(db, "sandbox", e, now)).rejects.toThrow(/Only an Actionable proposal/);
+  await rejectProposal(db, "sandbox", e, now);
+  expect((await getProposal(db, "sandbox", e))?.status).toBe("rejected");
+  await expect(rejectProposal(db, "sandbox", e, now)).rejects.toThrow(/already decided/);
+});
+
+test("Order tickets link to NetBenefits for workplace Accounts and Fidelity's trade pages otherwise", () => {
+  expect(fidelityLink("401k", "etf")).toBe("https://nb.fidelity.com/");
+  expect(fidelityLink("ira", "etf")).toBe("https://digital.fidelity.com/ftgw/digital/trade-equity");
+  expect(fidelityLink(null, "mutual fund")).toBe("https://digital.fidelity.com/ftgw/digital/trade-mutualfund");
 });
