@@ -87,12 +87,13 @@ Each of these sits behind one interface so the cloud version is a swap, not a re
 6. **Budgets and tax ideas.** Budgets per Category, and tax-aware ideas such as harvesting losses to offset gains.
 7. **Later.** Deployment to Vercel and Neon. One-tap Approval if a personal brokerage account is opened at a broker with a trading API.
 
-## Open research questions
+## Research findings
 
-These are facts to confirm before or during step 1, not decisions:
+Answered in [docs/research/plaid-fidelity-and-quotes.md](research/plaid-fidelity-and-quotes.md), which also lists what's still unconfirmed:
 
-- Does Plaid reliably connect Fidelity NetBenefits 401(k) and HSA accounts, including all Holdings? Quicken users report missing Holdings, and the HSA appearing only under "Fidelity Investments".
-- Does Plaid support Columbia Bank (Pacific Northwest, formerly Umpqua), including its own login page (OAuth)?
-- Does Plaid's Trial plan include the Investments product?
-- Do banks with their own login page (OAuth) work with a `localhost` redirect in Production, or only through Link's popup flow?
-- What are the limits of Finnhub's free tier (or an alternative) for current US stock and ETF quotes?
+- **Fidelity** is one OAuth Institution in Plaid (`ins_12`), with Investments, Transactions and Balance. Whether its consent covers the NetBenefits 401(k) and HSA can only be checked by linking it in Production.
+- **Columbia Bank** is supported (there's no "Umpqua" record any more), but which of its six records is the Pacific Northwest bank, and whether it uses OAuth, must be checked with `/institutions/search` before linking.
+- **Trial plan** includes Investments, Transactions and both refresh endpoints. The only limit is 10 Production Connections, and removing one doesn't free a slot.
+- **No `redirect_uri`:** Link's popup handles OAuth on desktop web. Production would require HTTPS redirects, so Leafly sends none.
+- **Quotes** come from Finnhub's free plan: personal use, 60 calls per minute, real-time US stocks. ETF coverage is still to be tested; Tiingo is the fallback.
+- **Sync limits:** `/investments/refresh` is capped at 20 per day per Connection, so it runs on the Sync button and Generate proposal, not hourly. A new team's investment data always arrives asynchronously, so the first Sync must poll.
