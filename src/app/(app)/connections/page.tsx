@@ -3,8 +3,8 @@ import { Suspense } from "react";
 import { AddConnection } from "@/components/connections/add-connection";
 import { RemoveConnection } from "@/components/connections/remove-connection";
 import { listConnections } from "@/server/connections";
+import { PlaidEnvNotice } from "@/components/connections/plaid-env-notice";
 import { getDb } from "@/server/db";
-import { plaidEnv } from "@/server/plaid/client";
 
 export default function ConnectionsPage() {
   return (
@@ -32,21 +32,16 @@ const money = (v: string | null, currency: string | null) =>
 async function ConnectionList() {
   await connection();
   const list = await listConnections(await getDb());
-  const env = plaidEnv();
   return (
     <section className="flex flex-col gap-6">
-      {env === "sandbox" && (
-        <p className="w-fit rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-          Plaid Sandbox: Connections use test data. In Plaid Link, pick any Institution and log in with{" "}
-          <code>user_good</code> / <code>pass_good</code>.
-        </p>
-      )}
+      <PlaidEnvNotice />
       {list.length === 0 && <p className="text-zinc-600 dark:text-zinc-400">No Connections yet.</p>}
       {list.map((c) => (
         <article key={c.id} className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-5 dark:border-zinc-800">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-lg font-semibold">{c.institutionName}</h2>
             <span className="text-xs text-zinc-500">
+              {c.plaidEnv === "production" ? "Production" : "Sandbox (test data)"} ·{" "}
               {c.kind === "investment" ? "Investments" : "Bank"} · connected {c.createdAt.toLocaleDateString()}
             </span>
           </div>

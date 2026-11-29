@@ -1,0 +1,1 @@
+ALTER TABLE "connections" ADD COLUMN "plaid_env" text DEFAULT 'sandbox' NOT NULL;

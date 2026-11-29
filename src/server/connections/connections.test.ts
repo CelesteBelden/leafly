@@ -66,7 +66,7 @@ beforeEach(async () => {
   await db.delete(appSettings);
   plaid = fakePlaid();
   secrets = new MemorySecrets();
-  deps = { db, plaid: plaid as unknown as Plaid, secrets };
+  deps = { db, plaid: plaid as unknown as Plaid, secrets, env: "sandbox" };
 });
 
 async function link(institutionId = "ins_109508") {
@@ -134,6 +134,13 @@ describe("completeLink", () => {
     ).rejects.toThrow("expired");
   });
 
+  test("records which Plaid environment each Connection belongs to", async () => {
+    await link();
+    const linkToken = await startLink({ ...deps, env: "production" }, "bank");
+    await completeLink({ ...deps, env: "production" }, { linkToken, publicToken: "p", institutionId: "ins_109508" });
+    expect((await listConnections(db)).map((c) => c.plaidEnv)).toEqual(["sandbox", "production"]);
+  });
+
   test("refuses a duplicate Institution before using up a Connection", async () => {
     await link("ins_109508");
     plaid.item.exchangePublicToken.mockClear();
@@ -191,6 +198,14 @@ describe("removeConnection", () => {
     await expect(removeConnection(deps, connectionId)).rejects.toThrow("INTERNAL_SERVER_ERROR");
     expect(await listConnections(db)).toHaveLength(1);
     expect(secrets.map.size).toBe(1);
+  });
+
+  test("refuses to remove a Connection from the other environment", async () => {
+    const { connectionId } = await link();
+    await expect(removeConnection({ ...deps, env: "production" }, connectionId)).rejects.toThrow(
+      "Set PLAID_ENV=sandbox",
+    );
+    expect(plaid.item.remove).not.toHaveBeenCalled();
   });
 
   test("a removed Institution can be linked again", async () => {
