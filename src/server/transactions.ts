@@ -5,7 +5,7 @@ import { accounts, connections, transactions } from "./db/schema";
 /** The Transactions list's filters, as parsed from the page's search params. */
 export type TransactionFilters = {
   accountId?: string;
-  /** Plaid's primary personal finance category, such as FOOD_AND_DRINK. */
+  /** A Category name, such as "Food and drink". */
   category?: string;
   /** Inclusive dates, YYYY-MM-DD. */
   from?: string;
@@ -59,7 +59,7 @@ export async function listTransactions(db: Db, env: string, f: TransactionFilter
   const where: (SQL | undefined)[] = [eq(connections.plaidEnv, env)];
   if (!f.showRemoved) where.push(isNull(transactions.removedAt));
   if (f.accountId) where.push(eq(transactions.accountId, f.accountId));
-  if (f.category) where.push(eq(transactions.plaidCategoryPrimary, f.category));
+  if (f.category) where.push(eq(transactions.category, f.category));
   if (f.from) where.push(gte(transactions.date, f.from));
   if (f.to) where.push(lte(transactions.date, f.to));
   if (f.q) {
@@ -75,7 +75,7 @@ export async function listTransactions(db: Db, env: string, f: TransactionFilter
       amount: transactions.amount,
       isoCurrencyCode: transactions.isoCurrencyCode,
       pending: transactions.pending,
-      category: transactions.plaidCategoryPrimary,
+      category: transactions.category,
       removedAt: transactions.removedAt,
       accountName: accounts.name,
       accountMask: accounts.mask,
@@ -102,18 +102,11 @@ export async function transactionFilterOptions(db: Db, env: string) {
       .where(eq(connections.plaidEnv, env))
       .orderBy(asc(connections.institutionName), asc(accounts.name)),
     db
-      .selectDistinct({ category: transactions.plaidCategoryPrimary })
+      .selectDistinct({ category: transactions.category })
       .from(transactions)
       .innerJoin(connections, eq(connections.id, transactions.connectionId))
-      .where(and(eq(connections.plaidEnv, env), isNotNull(transactions.plaidCategoryPrimary)))
-      .orderBy(asc(transactions.plaidCategoryPrimary)),
+      .where(and(eq(connections.plaidEnv, env), isNotNull(transactions.category)))
+      .orderBy(asc(transactions.category)),
   ]);
   return { accounts: accountList, categories: categoryRows.map((r) => r.category as string) };
-}
-
-/** Plaid's FOOD_AND_DRINK as "Food and drink". */
-export function categoryLabel(c: string | null): string {
-  if (!c) return "Uncategorized";
-  const s = c.toLowerCase().replace(/_/g, " ");
-  return s.charAt(0).toUpperCase() + s.slice(1);
 }

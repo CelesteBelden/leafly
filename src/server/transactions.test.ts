@@ -2,7 +2,6 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { openDb, type Db } from "./db";
 import { accounts, connections, transactions } from "./db/schema";
 import {
-  categoryLabel,
   listTransactions,
   PAGE_SIZE,
   parseFilters,
@@ -43,6 +42,7 @@ const tx = (id: string, over: Partial<Tx> = {}): Tx => ({
   merchantName: `Merchant ${id}`,
   pending: false,
   plaidCategoryPrimary: "FOOD_AND_DRINK",
+  category: "Food and drink",
   ...over,
 });
 const all: TransactionFilters = { showRemoved: false, page: 1 };
@@ -65,11 +65,11 @@ test("newest first, Pending marked, Removed hidden unless asked, other environme
 test("filters by Account, Category and date range, and searches merchant or description", async () => {
   await db.insert(transactions).values([
     tx("a", { date: "2026-11-01", merchantName: "Blue Bottle Coffee" }),
-    tx("b", { date: "2026-11-10", accountId: "card", plaidCategoryPrimary: "TRAVEL", merchantName: null, name: "UNITED AIRLINES 0123" }),
+    tx("b", { date: "2026-11-10", accountId: "card", plaidCategoryPrimary: "TRAVEL", category: "Travel", merchantName: null, name: "UNITED AIRLINES 0123" }),
     tx("c", { date: "2026-11-20", merchantName: "50% Off Store", name: "SHOP" }),
   ]);
   expect(await ids({ accountId: "card" })).toEqual(["b"]);
-  expect(await ids({ category: "FOOD_AND_DRINK" })).toEqual(["c", "a"]);
+  expect(await ids({ category: "Food and drink" })).toEqual(["c", "a"]);
   expect(await ids({ from: "2026-11-05", to: "2026-11-10" })).toEqual(["b"]);
   expect(await ids({ q: "coffee" })).toEqual(["a"]);
   expect(await ids({ q: "united" })).toEqual(["b"]);
@@ -105,12 +105,12 @@ test("pages through 24 months of history quickly", async () => {
 test("filter options list this environment's Accounts and Categories", async () => {
   await db.insert(transactions).values([
     tx("a"),
-    tx("b", { plaidCategoryPrimary: "TRAVEL" }),
-    tx("p", { connectionId: PROD, accountId: "real", plaidCategoryPrimary: "RENT_AND_UTILITIES" }),
+    tx("b", { category: "Travel" }),
+    tx("p", { connectionId: PROD, accountId: "real", category: "Rent and utilities" }),
   ]);
   const o = await transactionFilterOptions(db, "sandbox");
   expect(o.accounts.map((a) => a.id)).toEqual(["chk", "card"]);
-  expect(o.categories).toEqual(["FOOD_AND_DRINK", "TRAVEL"]);
+  expect(o.categories).toEqual(["Food and drink", "Travel"]);
 });
 
 test("parseFilters drops malformed values", () => {
@@ -126,7 +126,3 @@ test("parseFilters drops malformed values", () => {
   expect(parseFilters({ page: "3", from: "2026-02-30" })).toMatchObject({ page: 3, from: undefined });
 });
 
-test("categoryLabel", () => {
-  expect(categoryLabel("FOOD_AND_DRINK")).toBe("Food and drink");
-  expect(categoryLabel(null)).toBe("Uncategorized");
-});

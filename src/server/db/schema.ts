@@ -177,6 +177,13 @@ export const transactions = pgTable(
     /** Plaid's personal finance category, the starting point for Categories (docs/plan.md). */
     plaidCategoryPrimary: text("plaid_category_primary"),
     plaidCategoryDetailed: text("plaid_category_detailed"),
+    /**
+     * The Category shown: `categoryOverride`, else the newest matching Categorization rule,
+     * else Plaid's primary category. Derived; recomputed after each Sync and rule change.
+     */
+    category: text("category"),
+    /** The owner's re-categorisation of just this Transaction. */
+    categoryOverride: text("category_override"),
     paymentChannel: text("payment_channel"),
     firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

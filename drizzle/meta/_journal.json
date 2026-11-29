@@ -50,6 +50,13 @@
       "when": 1795934053380,
       "tag": "0006_flippant_victor_mancha",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795936048999,
+      "tag": "0007_yellow_reavers",
+      "breakpoints": true
     }
   ]
 }

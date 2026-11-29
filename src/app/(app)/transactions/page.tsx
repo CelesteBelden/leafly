@@ -3,11 +3,12 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Term } from "@/components/glossary/term";
+import { CategoryEditor } from "@/components/transactions/category-editor";
 import { formatMoney } from "@/server/balances";
+import { CategoryError, categoryNames, loadRules, type Rule } from "@/server/categories";
 import { getDb } from "@/server/db";
 import { plaidEnv, PlaidConfigError } from "@/server/plaid/client";
 import {
-  categoryLabel,
   listTransactions,
   parseFilters,
   transactionFilterOptions,
@@ -56,7 +57,19 @@ async function TransactionList({ searchParams }: { searchParams: PageProps<"/tra
     throw e;
   }
   const db = await getDb();
-  const [options, { rows, hasMore }] = await Promise.all([transactionFilterOptions(db, env), listTransactions(db, env, f)]);
+  let rules: Rule[] = [];
+  let rulesError: string | undefined;
+  try {
+    rules = await loadRules();
+  } catch (e) {
+    if (!(e instanceof CategoryError)) throw e;
+    rulesError = e.message;
+  }
+  const [options, { rows, hasMore }, names] = await Promise.all([
+    transactionFilterOptions(db, env),
+    listTransactions(db, env, f),
+    categoryNames(db, rules),
+  ]);
   if (options.accounts.length === 0) {
     return (
       <p className="text-zinc-600 dark:text-zinc-400">
@@ -69,8 +82,19 @@ async function TransactionList({ searchParams }: { searchParams: PageProps<"/tra
     );
   }
 
+  const ruleTerm = <Term name="Categorization rule" />;
   return (
     <>
+      {rulesError && (
+        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+          {rulesError} Until then, Categorization rules aren&apos;t applied to new Transactions.
+        </p>
+      )}
+      <datalist id="category-names">
+        {names.map((n) => (
+          <option key={n} value={n} />
+        ))}
+      </datalist>
       {/* Keyed by the filters so "Clear" and pagination reset what the inputs show. */}
       <Form key={hrefWith(f, {})} action="/transactions" className="flex flex-wrap items-end gap-3 text-sm">
         <label className="flex flex-col gap-1">
@@ -95,7 +119,7 @@ async function TransactionList({ searchParams }: { searchParams: PageProps<"/tra
             <option value="">All Categories</option>
             {options.categories.map((c) => (
               <option key={c} value={c}>
-                {categoryLabel(c)}
+                {c}
               </option>
             ))}
           </select>
@@ -170,7 +194,15 @@ async function TransactionList({ searchParams }: { searchParams: PageProps<"/tra
                       {t.accountName}
                       {t.accountMask && <span className="ml-1 font-mono text-zinc-500">••{t.accountMask}</span>}
                     </td>
-                    <td className="py-2 pr-4 text-zinc-600 dark:text-zinc-400">{categoryLabel(t.category)}</td>
+                    <td className="py-2 pr-4 align-top text-zinc-600 dark:text-zinc-400">
+                      <CategoryEditor
+                        id={t.id}
+                        category={t.category}
+                        suggestion={t.merchantName ?? t.name}
+                        listId="category-names"
+                        ruleTerm={ruleTerm}
+                      />
+                    </td>
                     <td
                       className={`py-2 text-right whitespace-nowrap tabular-nums ${amount > 0 ? "text-emerald-700 dark:text-emerald-400" : ""}`}
                     >
