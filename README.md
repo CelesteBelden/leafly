@@ -8,6 +8,18 @@ A personal finance app that runs locally. It links bank and investment accounts 
 
 Planning. See [docs/plan.md](docs/plan.md) for the roadmap, [GLOSSARY.md](GLOSSARY.md) for the terms used throughout, and [docs/adr/](docs/adr/) for key decisions.
 
+## Running it
+
+Leafly runs on Windows. It uses Windows' built-in encryption (DPAPI) to protect access tokens.
+
+1. Install Node 22+, pnpm, and [gitleaks](https://github.com/gitleaks/gitleaks) (`winget install Gitleaks.Gitleaks`).
+2. Run `pnpm install`. This also turns on the pre-commit secret scan.
+3. Copy `.env.example` to `.env.local` and add your [Plaid keys](https://dashboard.plaid.com/developers/keys). Keep `PLAID_ENV=sandbox` until you're ready for real accounts.
+4. Run `pnpm dev`, open http://127.0.0.1:3000, and choose a PIN.
+5. Go to **Connections → Add a Connection**. In Sandbox, pick any bank and log in with `user_good` / `pass_good`.
+
+`pnpm test` runs the tests. One of them links a real Plaid Sandbox Connection when `.env.local` has Sandbox keys, and it never runs against Production.
+
 ## Privacy
 
 This repository contains code only. All personal data (the database, API keys, investment policy, and categorization rules) lives in a gitignored `data/` folder on the owner's machine.
