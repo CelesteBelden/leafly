@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -31,7 +34,9 @@ beforeAll(async () => {
     { id: "t2", connectionId: SANDBOX, accountId: "card", amount: "12", date: "2026-11-03", name: "STARBUCKS 0042", merchantName: "Starbucks", pending: false, category: "Food and drink" },
   ]);
   const [a, b] = InMemoryTransport.createLinkedPair();
-  await createToolServer(db, "sandbox", new Date("2026-11-29T12:00:00")).connect(a);
+  const ips = path.join(mkdtempSync(path.join(os.tmpdir(), "leafly-tools-")), "investment-policy.md");
+  writeFileSync(ips, readFileSync(path.join(process.cwd(), "data", "investment-policy.md.example"), "utf8"));
+  await createToolServer(db, "sandbox", new Date("2026-11-29T12:00:00"), ips).connect(a);
   client = new Client({ name: "test", version: "1" });
   await client.connect(b);
 });
@@ -48,7 +53,7 @@ const call = async (name: string, args: Record<string, unknown> = {}) => {
 test("every tool is read-only", async () => {
   const { tools } = await client.listTools();
   expect(tools.map((t) => t.name).sort()).toEqual([
-    "get_balances", "get_holdings", "get_net_worth_history", "get_recurring_charges", "get_spending", "list_transactions",
+    "get_asset_allocation", "get_balances", "get_holdings", "get_net_worth_history", "get_recurring_charges", "get_spending", "list_transactions",
   ]);
   for (const t of tools) expect(t.annotations?.readOnlyHint).toBe(true);
 });
@@ -82,4 +87,12 @@ test("the CLI runs with no built-in tools and only Leafly's server, and the endp
   expect(JSON.parse(args[args.indexOf("--mcp-config") + 1]).mcpServers.leafly.headers.Authorization).toBe("Bearer tok");
   expect(isRunAuthorized("Bearer tok")).toBe(false);
   expect(isRunAuthorized(null)).toBe(false);
+});
+
+test("the Asset allocation tool reports Drift from the IPS, with Funds not yet split apart", async () => {
+  const r = await call("get_asset_allocation");
+  expect(r.portfolioValue).toBe(5000);
+  expect(r.fundsNotYetSplit).toEqual({ value: 5000, funds: ["Vanguard Total Stock Market ETF"] });
+  expect(r.assetClasses.find((c: { assetClass: string }) => c.assetClass === "Stocks")).toMatchObject({ percent: 0, targetPercent: 80, driftPoints: -80, pastAllowedDrift: true });
+  expect(JSON.stringify(r)).not.toMatch(/1111|mask/);
 });

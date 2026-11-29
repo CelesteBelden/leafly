@@ -4,7 +4,10 @@ import { z } from "zod";
 import { summarizeBalances } from "../balances";
 import type { Db } from "../db";
 import { accounts, connections, holdings, securities } from "../db/schema";
+import { confirmedAllocations } from "../fund-facts";
+import { drift, ipsFile, IpsError, loadIps } from "../ips";
 import { dailyNetWorth, localDate } from "../net-worth";
+import { loadPortfolio } from "../portfolio";
 import { listRecurring } from "../recurring";
 import { monthlySpending } from "../spending";
 import { listTransactions, parseFilters } from "../transactions";
@@ -23,7 +26,7 @@ const json = (data: unknown) => ({ content: [{ type: "text" as const, text: JSON
 const readOnly = { readOnlyHint: true, openWorldHint: false } as const;
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
 
-export function createToolServer(db: Db, env: string, now = new Date()): McpServer {
+export function createToolServer(db: Db, env: string, now = new Date(), ipsPath = ipsFile()): McpServer {
   const server = new McpServer({ name: "leafly", version: "1.0.0" });
 
   server.registerTool(
@@ -154,6 +157,43 @@ export function createToolServer(db: Db, env: string, now = new Date()): McpServ
           category: t.category,
           account: t.accountName,
           institution: t.institutionName,
+        })),
+      });
+    },
+  );
+
+  server.registerTool(
+    "get_asset_allocation",
+    {
+      description:
+        "The Asset allocation (value and share per Asset class, each Fund split by its confirmed Look-through allocation) against the IPS's Target allocation, with Drift per Asset class in percentage points and whether it's past the allowed drift. Funds not yet split are left out of the shares and reported separately.",
+      annotations: readOnly,
+    },
+    async () => {
+      const p = await loadPortfolio(db, env, await confirmedAllocations(db));
+      const round = (n: number) => Math.round(n * 10000) / 100;
+      let ips;
+      try {
+        ips = await loadIps(ipsPath);
+      } catch (e) {
+        if (!(e instanceof IpsError)) throw e;
+        return json({ ipsProblem: e.message });
+      }
+      const rows = drift(p, ips?.targets ?? []);
+      return json({
+        portfolioValue: p.total,
+        fundsNotYetSplit: { value: p.unsplitValue, funds: p.unsplit.map((f) => f.name) },
+        ips: ips ? "loaded" : "The owner has no IPS yet, so there's no Target allocation.",
+        assetClasses: rows.map((r) => ({
+          assetClass: r.assetClass,
+          value: r.value,
+          percent: round(r.current),
+          ...(ips && {
+            targetPercent: round(r.target),
+            driftPoints: round(r.drift),
+            allowedDriftPoints: r.allowedDrift === null ? null : round(r.allowedDrift),
+            pastAllowedDrift: r.outside,
+          }),
         })),
       });
     },
