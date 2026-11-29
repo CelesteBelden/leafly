@@ -18,6 +18,16 @@ Leafly runs on Windows. It uses Windows' built-in encryption (DPAPI) to protect 
 4. Run `pnpm dev`, open http://127.0.0.1:3000, and choose a PIN.
 5. Go to **Connections → Add a Connection**. In Sandbox, pick any bank and log in with `user_good` / `pass_good`.
 
+### Keep it running in the background
+
+Leafly syncs when you open it, every hour while it's running, and whenever you click **Sync now**. To have it start at every login without a window:
+
+- `pnpm startup:install` adds a Windows scheduled task named **Leafly** and starts it. It builds the app the first time, picks the first free port from 3000 up, and writes its address to `data/url.txt`. Logs go to `data/leafly.log`.
+- `pnpm startup:uninstall` removes the task.
+- `pnpm start:local` does the same thing once, in the current terminal.
+
+The hourly Sync runs only while the PC is awake; the first one after waking catches up.
+
 `pnpm test` runs the tests. One of them links a real Plaid Sandbox Connection when `.env.local` has Sandbox keys, and it never runs against Production.
 
 ## Privacy
