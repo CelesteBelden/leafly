@@ -3,6 +3,7 @@ import {
   boolean,
   date,
   index,
+  integer,
   jsonb,
   numeric,
   pgTable,
@@ -40,6 +41,25 @@ export const connections = pgTable("connections", {
   lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
   /** The newest date covered by the last successful investment Transactions fetch. */
   investmentsSyncedThrough: date("investments_synced_through"),
+  /** "ok", "login_required" (needs Re-authentication) or "failing" (Syncs keep failing). */
+  health: text("health").notNull().default("ok"),
+  lastError: text("last_error"),
+  lastErrorCode: text("last_error_code"),
+  /** Failed Syncs in a row; a success resets it. */
+  consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+  /** When the Institution's consent runs out (Fidelity: every 12 months), if it has one. */
+  consentExpiresAt: timestamp("consent_expires_at", { withTimezone: true }),
+});
+
+/** Every notification sent, so the app can show them and never send the same one twice. */
+export const notifications = pgTable("notifications", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  /** "reauth", "sync_failing", "consent_expiring", "unusual_charge" or "proposal". */
+  kind: text("kind").notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  connectionId: uuid("connection_id").references(() => connections.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 /**

@@ -4,18 +4,21 @@ import { refresh } from "next/cache";
 import { getDb, type Db } from "@/server/db";
 import {
   completeLink,
+  completeUpdateLink,
   ConnectionError,
   removeConnection,
   startLink,
+  startUpdateLink,
   type Deps,
 } from "@/server/connections";
+import { getNotifier } from "@/server/notifier";
 import { getPlaid, PlaidConfigError } from "@/server/plaid/client";
 import { pinGuarded, type PinFormState } from "@/server/pin/guard";
 import { getSecretStore } from "@/server/secret-store";
 import { syncConnection, type ConnectionSyncResult } from "@/server/sync";
 import { syncEverything, syncIfStale } from "@/server/sync/schedule";
 
-const deps = (db: Db): Deps => ({ db, plaid: getPlaid(), secrets: getSecretStore() });
+const deps = (db: Db): Deps => ({ db, plaid: getPlaid(), secrets: getSecretStore(), notifier: getNotifier() });
 const userFacing = [ConnectionError, PlaidConfigError];
 
 const startLinkGuarded = pinGuarded(
@@ -124,6 +127,33 @@ export async function syncOnOpenAction(): Promise<boolean> {
     return ran !== null;
   } catch (e) {
     if (userFacing.some((E) => e instanceof E)) return false;
+    throw e;
+  }
+}
+
+/**
+ * Starts Re-authentication: a link token for Plaid Link's update mode on an existing
+ * Connection. No PIN: it repairs a Connection rather than adding one, and uses no new slot.
+ */
+export async function startReauthAction(connectionId: string): Promise<{ ok: true; linkToken: string } | { ok: false; message: string }> {
+  try {
+    return { ok: true, linkToken: await startUpdateLink(deps(await getDb()), connectionId) };
+  } catch (e) {
+    if (userFacing.some((E) => e instanceof E)) return { ok: false, message: (e as Error).message };
+    throw e;
+  }
+}
+
+/** Finishes Re-authentication, then Syncs the repaired Connection right away. */
+export async function completeReauthAction(linkToken: string): Promise<CompleteLinkResult> {
+  try {
+    const d = deps(await getDb());
+    const { connectionId, institutionName } = await completeUpdateLink(d, linkToken);
+    const sync = await syncConnection(d, connectionId);
+    refresh();
+    return { ok: sync.ok, message: `${institutionName} is reconnected. ${describeSync(sync)}` };
+  } catch (e) {
+    if (userFacing.some((E) => e instanceof E)) return { ok: false, message: (e as Error).message };
     throw e;
   }
 }

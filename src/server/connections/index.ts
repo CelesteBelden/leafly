@@ -4,6 +4,7 @@ import { PlaidError } from "plaid";
 import type { Db } from "../db";
 import { accounts, connections, plaidPayloads } from "../db/schema";
 import { plaidEnv, type Plaid, type PlaidEnvName } from "../plaid/client";
+import type { Notifier } from "../notifier";
 import type { SecretStore } from "../secret-store";
 
 /**
@@ -17,6 +18,8 @@ export type Deps = {
   now?: () => Date;
   /** The Plaid environment `plaid` talks to. Defaults to PLAID_ENV. */
   env?: PlaidEnvName;
+  /** Where notifications go. Omitted means none are shown (they're still logged). */
+  notifier?: Notifier;
 };
 
 export const envOf = (deps: Deps): PlaidEnvName => deps.env ?? plaidEnv();
@@ -39,7 +42,8 @@ const SESSION_MS = 30 * 60 * 1000;
 
 // Link tokens issued after a PIN check. Completing a Link needs one, so the public-token
 // exchange can't be reached without the PIN. Single process, so memory is enough.
-type Session = { kind: ConnectionKind; expiresAt: number };
+/** A new-Connection session, or an update-mode session (Re-authentication) for an existing one. */
+type Session = { kind: ConnectionKind; expiresAt: number; updateConnectionId?: string };
 const g = globalThis as typeof globalThis & { __leaflyLinkSessions?: Map<string, Session> };
 const sessions = (g.__leaflyLinkSessions ??= new Map());
 
@@ -79,7 +83,7 @@ export async function completeLink(
 ): Promise<{ connectionId: string; institutionName: string; accountsError?: string }> {
   const session = sessions.get(input.linkToken);
   sessions.delete(input.linkToken);
-  if (!session || session.expiresAt <= (deps.now?.() ?? new Date()).getTime()) {
+  if (!session || session.updateConnectionId || session.expiresAt <= (deps.now?.() ?? new Date()).getTime()) {
     throw new ConnectionError("This Link session has expired. Add the Connection again.");
   }
 
@@ -112,6 +116,7 @@ export async function completeLink(
       institutionName,
       kind: session.kind,
       plaidEnv: envOf(deps),
+      consentExpiresAt: consentExpiry(item.item),
     });
     await deps.db.insert(plaidPayloads).values({ connectionId: id, endpoint: "/item/get", payload: item });
   } catch (e) {
@@ -254,4 +259,57 @@ export async function plaidCall<T>(fn: () => Promise<T>): Promise<T> {
     }
     throw e;
   }
+}
+
+const consentExpiry = (item: { consent_expiration_time?: string | null }) =>
+  item.consent_expiration_time ? new Date(item.consent_expiration_time) : null;
+
+/**
+ * Re-authentication: a single-use link token that opens Plaid Link in update mode for an
+ * existing Connection. Update mode repairs the same Item, so it never uses up a Connection.
+ */
+export async function startUpdateLink(deps: Deps, connectionId: string): Promise<string> {
+  const [conn] = await deps.db
+    .select()
+    .from(connections)
+    .where(and(eq(connections.id, connectionId), isNull(connections.removedAt)));
+  if (!conn) throw new ConnectionError("That Connection doesn't exist or was removed.");
+  if (conn.plaidEnv !== envOf(deps)) {
+    throw new ConnectionError(`${conn.institutionName} is a ${conn.plaidEnv} Connection. Set PLAID_ENV=${conn.plaidEnv} to Re-authenticate it.`);
+  }
+  const accessToken = await requireToken(deps, connectionId);
+  const res = await plaidCall(() =>
+    deps.plaid.link.createToken({
+      client_name: "Leafly",
+      language: "en",
+      country_codes: ["US"],
+      user: { client_user_id: "leafly-owner" },
+      access_token: accessToken,
+    }),
+  );
+  const now = (deps.now?.() ?? new Date()).getTime();
+  sessions.set(res.link_token, { kind: conn.kind as ConnectionKind, expiresAt: now + SESSION_MS, updateConnectionId: connectionId });
+  return res.link_token;
+}
+
+/**
+ * Finishes Re-authentication. Update mode keeps the same access token, so there's nothing to
+ * exchange: clear the error and refresh the consent expiry. The caller then Syncs.
+ */
+export async function completeUpdateLink(deps: Deps, linkToken: string): Promise<{ connectionId: string; institutionName: string }> {
+  const session = sessions.get(linkToken);
+  sessions.delete(linkToken);
+  if (!session?.updateConnectionId || session.expiresAt <= (deps.now?.() ?? new Date()).getTime()) {
+    throw new ConnectionError("This Re-authentication session has expired. Try again.");
+  }
+  const connectionId = session.updateConnectionId;
+  const accessToken = await requireToken(deps, connectionId);
+  const item = await plaidCall(() => deps.plaid.item.get({ access_token: accessToken }));
+  await deps.db.insert(plaidPayloads).values({ connectionId, endpoint: "/item/get", payload: item });
+  const [conn] = await deps.db
+    .update(connections)
+    .set({ health: "ok", lastError: null, lastErrorCode: null, consecutiveFailures: 0, consentExpiresAt: consentExpiry(item.item) })
+    .where(eq(connections.id, connectionId))
+    .returning();
+  return { connectionId, institutionName: conn.institutionName };
 }

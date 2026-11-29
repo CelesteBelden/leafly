@@ -16,7 +16,8 @@ export async function register() {
     const { getScheduler } = await import("./server/scheduler");
     const { getSecretStore } = await import("./server/secret-store");
     const { startHourlySync } = await import("./server/sync/schedule");
-    startHourlySync(getScheduler(), async () => ({ db: await getDb(), plaid: getPlaid(), secrets: getSecretStore() }));
+    const { getNotifier } = await import("./server/notifier");
+    startHourlySync(getScheduler(), async () => ({ db: await getDb(), plaid: getPlaid(), secrets: getSecretStore(), notifier: getNotifier() }));
     console.log("[leafly] hourly Sync scheduled");
   }
 }

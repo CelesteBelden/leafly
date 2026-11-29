@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { usePlaidLink } from "react-plaid-link";
+import { useState } from "react";
 import { completeLinkAction, startLinkAction, type CompleteLinkResult } from "@/app/(app)/connections/actions";
 import { PinForm } from "@/components/pin/pin-form";
+import { PlaidLinkLauncher } from "./plaid-link-launcher";
 
 /** Adds a Connection: choose its kind, enter the PIN, then complete Plaid Link. */
 export function AddConnection() {
@@ -36,6 +36,7 @@ export function AddConnection() {
         <PlaidLinkLauncher
           key={linkToken}
           token={linkToken}
+          complete={(publicToken, institutionId) => completeLinkAction(linkToken, publicToken, institutionId)}
           onFinished={(r) => {
             setLinkToken(null);
             setResult(r);
@@ -51,35 +52,5 @@ export function AddConnection() {
         </p>
       )}
     </div>
-  );
-}
-
-/** Opens Plaid Link as soon as it's ready, and reports how it ended. */
-function PlaidLinkLauncher({ token, onFinished }: { token: string; onFinished: (r: CompleteLinkResult) => void }) {
-  const [busy, setBusy] = useState(false);
-  const { open, ready } = usePlaidLink({
-    token,
-    onSuccess: async (publicToken, metadata) => {
-      if (!publicToken) {
-        onFinished({ ok: false, message: "Plaid Link finished without a Connection. Try again." });
-        return;
-      }
-      setBusy(true);
-      onFinished(await completeLinkAction(token, publicToken, metadata.institution?.institution_id ?? null));
-    },
-    // Plaid calls either onSuccess or onExit for a session, never both.
-    onExit: (error) =>
-      onFinished({
-        ok: false,
-        message: error ? `Plaid Link closed: ${error.display_message ?? error.error_message}` : "Plaid Link was closed before finishing.",
-      }),
-  });
-  useEffect(() => {
-    if (ready) open();
-  }, [ready, open]);
-  return (
-    <p role="status" className="text-sm text-zinc-600 dark:text-zinc-400">
-      {busy ? "Saving the Connection…" : "Plaid Link is open. If it didn't appear, allow pop-ups for this page."}
-    </p>
   );
 }

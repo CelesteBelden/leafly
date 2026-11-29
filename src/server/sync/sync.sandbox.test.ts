@@ -5,9 +5,10 @@
 import path from "node:path";
 import { PlaidError } from "plaid";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { completeLink, removeConnection, startLink, type Deps } from "../connections";
+import { accessTokenSecret, completeLink, removeConnection, startLink, startUpdateLink, type Deps } from "../connections";
 import { openDb, type Db } from "../db";
-import { transactions } from "../db/schema";
+import { connections, transactions } from "../db/schema";
+import { eq } from "drizzle-orm";
 import { getPlaid, plaidEnv } from "../plaid/client";
 import type { SecretStore } from "../secret-store";
 import { recentTransactions, syncConnection } from "./index";
@@ -78,6 +79,29 @@ describe.runIf(enabled)("Plaid Sandbox sync", () => {
       expect(recent[0].name).toBeTruthy();
     } finally {
       await removeConnection(deps, connectionId);
+    }
+  });
+
+  test("a Connection whose login expires is flagged, notifies, and can start Re-authentication", { timeout: 60_000 }, async () => {
+    const sent: string[] = [];
+    const d: Deps = { ...deps, notifier: { notify: async (title) => void sent.push(title) } };
+    const linkToken = await startLink(d, "bank");
+    const { public_token } = await d.plaid.sandbox.createPublicToken({ institution_id: "ins_109508", initial_products: ["transactions"] });
+    const { connectionId } = await completeLink(d, { linkToken, publicToken: public_token, institutionId: "ins_109508" });
+    try {
+      const accessToken = (await d.secrets.get(accessTokenSecret(connectionId)))!;
+      await d.plaid.sandbox.resetItemLogin({ access_token: accessToken });
+
+      const r = await syncConnection(d, connectionId);
+      expect(r).toMatchObject({ ok: false, code: "ITEM_LOGIN_REQUIRED" });
+      const [row] = await db.select().from(connections).where(eq(connections.id, connectionId));
+      expect(row.health).toBe("login_required");
+      expect(sent).toEqual(["First Platypus Bank needs you to log in again"]);
+
+      // Update mode needs a browser to finish, but the link token proves Plaid accepts it.
+      expect(await startUpdateLink(d, connectionId)).toMatch(/^link-sandbox-/);
+    } finally {
+      await removeConnection(d, connectionId);
     }
   });
 
