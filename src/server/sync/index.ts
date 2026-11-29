@@ -10,6 +10,7 @@ import {
 import { categorizeAll } from "../categories";
 import { recordSnapshot } from "../net-worth";
 import { flagUnusual } from "../unusual";
+import { reconcile } from "../reconciliation";
 import { connections, plaidPayloads, transactions } from "../db/schema";
 import type { Db } from "../db";
 import type { Plaid } from "../plaid/client";
@@ -65,6 +66,11 @@ export function syncAll(deps: Deps): Promise<ConnectionSyncResult[]> {
       await flagUnusual(deps);
     } catch (e) {
       console.error("Unusual charges weren't checked:", e instanceof Error ? e.message : e);
+    }
+    try {
+      await reconcile(deps.db, envOf(deps), deps.now?.() ?? new Date());
+    } catch (e) {
+      console.error("Proposals weren't reconciled:", e instanceof Error ? e.message : e);
     }
     return results;
   });
