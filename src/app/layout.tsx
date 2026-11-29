@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
+import { Suspense } from "react";
+import { PlaidEnvBadge } from "@/components/connections/plaid-env-notice";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -32,7 +34,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </Link>
             <Link href="/" className="hover:underline">Dashboard</Link>
             <Link href="/connections" className="hover:underline">Connections</Link>
-            <Link href="/settings" className="ml-auto hover:underline">Settings</Link>
+            <span className="ml-auto">
+              <Suspense fallback={null}>
+                <PlaidEnvBadge />
+              </Suspense>
+            </span>
+            <Link href="/settings" className="hover:underline">Settings</Link>
           </nav>
         </header>
         <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-10">{children}</main>

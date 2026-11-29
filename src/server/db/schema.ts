@@ -19,6 +19,8 @@ export const connections = pgTable("connections", {
   institutionName: text("institution_name").notNull(),
   /** "bank" or "investment": which Link settings it was created with. */
   kind: text("kind").notNull(),
+  /** "sandbox" or "production". Access tokens only work in the environment that issued them. */
+  plaidEnv: text("plaid_env").notNull().default("sandbox"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   removedAt: timestamp("removed_at", { withTimezone: true }),
 });

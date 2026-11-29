@@ -3,14 +3,23 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import { PlaidError } from "plaid";
 import type { Db } from "../db";
 import { accounts, connections, plaidPayloads } from "../db/schema";
-import type { Plaid } from "../plaid/client";
+import { plaidEnv, type Plaid, type PlaidEnvName } from "../plaid/client";
 import type { SecretStore } from "../secret-store";
 
 /**
  * Adding, listing and removing Connections. Callers must verify the PIN first: these
  * functions trust that they're only reached through `pinGuarded` actions.
  */
-export type Deps = { db: Db; plaid: Plaid; secrets: SecretStore; now?: () => Date };
+export type Deps = {
+  db: Db;
+  plaid: Plaid;
+  secrets: SecretStore;
+  now?: () => Date;
+  /** The Plaid environment `plaid` talks to. Defaults to PLAID_ENV. */
+  env?: PlaidEnvName;
+};
+
+const envOf = (deps: Deps): PlaidEnvName => deps.env ?? plaidEnv();
 
 /** Which Link settings a new Connection uses (docs/research/plaid-fidelity-and-quotes.md). */
 export type ConnectionKind = "bank" | "investment";
@@ -68,7 +77,7 @@ export async function completeLink(
   }
 
   if (input.institutionId) {
-    const existing = await activeConnectionFor(deps.db, input.institutionId);
+    const existing = await activeConnectionFor(deps.db, input.institutionId, envOf(deps));
     if (existing) {
       throw new ConnectionError(
         `${existing.institutionName} is already connected. If it has stopped syncing, use Re-authentication instead of linking it again.`,
@@ -95,6 +104,7 @@ export async function completeLink(
       institutionId,
       institutionName,
       kind: session.kind,
+      plaidEnv: envOf(deps),
     });
     await deps.db.insert(plaidPayloads).values({ connectionId: id, endpoint: "/item/get", payload: item });
   } catch (e) {
@@ -167,6 +177,11 @@ export async function removeConnection(deps: Deps, connectionId: string): Promis
     .from(connections)
     .where(and(eq(connections.id, connectionId), isNull(connections.removedAt)));
   if (!conn) throw new ConnectionError("That Connection doesn't exist or was already removed.");
+  if (conn.plaidEnv !== envOf(deps)) {
+    throw new ConnectionError(
+      `${conn.institutionName} is a ${conn.plaidEnv} Connection. Set PLAID_ENV=${conn.plaidEnv} in .env.local to remove it.`,
+    );
+  }
 
   const token = await deps.secrets.get(accessTokenSecret(connectionId));
   if (token) {
@@ -185,11 +200,13 @@ export async function removeConnection(deps: Deps, connectionId: string): Promis
   return conn.institutionName;
 }
 
-async function activeConnectionFor(db: Db, institutionId: string) {
+async function activeConnectionFor(db: Db, institutionId: string, env: PlaidEnvName) {
   const [row] = await db
     .select()
     .from(connections)
-    .where(and(eq(connections.institutionId, institutionId), isNull(connections.removedAt)));
+    .where(
+      and(eq(connections.institutionId, institutionId), eq(connections.plaidEnv, env), isNull(connections.removedAt)),
+    );
   return row;
 }
 
