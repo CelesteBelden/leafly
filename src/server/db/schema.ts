@@ -234,3 +234,20 @@ export const netWorthSnapshots = pgTable(
   },
   (t) => [index("net_worth_snapshots_env_date_idx").on(t.plaidEnv, t.date, t.takenAt)],
 );
+
+/**
+ * The owner's decision on a detected Recurring charge, by merchant. Detection itself is
+ * recomputed from Transactions each time, so only the decision is stored.
+ */
+export const recurringDecisions = pgTable(
+  "recurring_decisions",
+  {
+    plaidEnv: text("plaid_env").notNull(),
+    /** The normalized merchant, as recurring.ts's merchantKey() makes it. */
+    merchantKey: text("merchant_key").notNull(),
+    /** "confirmed" or "dismissed". */
+    status: text("status").notNull(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.plaidEnv, t.merchantKey] })],
+);
