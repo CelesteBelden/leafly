@@ -4,5 +4,19 @@ export async function register() {
     const { getDb } = await import("./server/db");
     await getDb();
     console.log("[leafly] database ready");
+
+    const { getPlaid, PlaidConfigError } = await import("./server/plaid/client");
+    try {
+      getPlaid();
+    } catch (e) {
+      if (!(e instanceof PlaidConfigError)) throw e;
+      console.warn(`[leafly] hourly Sync is off: ${e.message}`);
+      return;
+    }
+    const { getScheduler } = await import("./server/scheduler");
+    const { getSecretStore } = await import("./server/secret-store");
+    const { startHourlySync } = await import("./server/sync/schedule");
+    startHourlySync(getScheduler(), async () => ({ db: await getDb(), plaid: getPlaid(), secrets: getSecretStore() }));
+    console.log("[leafly] hourly Sync scheduled");
   }
 }

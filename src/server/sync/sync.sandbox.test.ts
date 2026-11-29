@@ -37,7 +37,7 @@ describe.runIf(enabled)("Plaid Sandbox sync", () => {
   });
   afterAll(() => close());
 
-  test("syncs a new Connection's history without duplicates", { timeout: 120_000 }, async () => {
+  test("syncs a new Connection's history without duplicates", { timeout: 150_000 }, async () => {
     const linkToken = await startLink(deps, "bank");
     let publicToken: string;
     try {
@@ -51,13 +51,16 @@ describe.runIf(enabled)("Plaid Sandbox sync", () => {
     }
     const { connectionId } = await completeLink(deps, { linkToken, publicToken, institutionId: "ins_109508" });
     try {
-      // Plaid builds a new Item's history in the background; poll as a fresh team must.
+      // Plaid builds a new Item's history in the background; poll as a fresh team must. Sandbox
+      // can report HISTORICAL_UPDATE_COMPLETE before delivering anything, so also wait for data.
       let status = "";
-      for (let i = 0; i < 20 && status !== "HISTORICAL_UPDATE_COMPLETE"; i++) {
+      let total = 0;
+      for (let i = 0; i < 25 && (status !== "HISTORICAL_UPDATE_COMPLETE" || total === 0); i++) {
         const r = await syncConnection(deps, connectionId);
         if (!r.ok) throw new Error(r.error);
         status = r.historyStatus;
-        if (status !== "HISTORICAL_UPDATE_COMPLETE") await new Promise((res) => setTimeout(res, 3000));
+        total += r.added;
+        if (status !== "HISTORICAL_UPDATE_COMPLETE" || total === 0) await new Promise((res) => setTimeout(res, 3000));
       }
       expect(status).toBe("HISTORICAL_UPDATE_COMPLETE");
 

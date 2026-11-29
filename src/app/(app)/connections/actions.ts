@@ -12,7 +12,8 @@ import {
 import { getPlaid, PlaidConfigError } from "@/server/plaid/client";
 import { pinGuarded, type PinFormState } from "@/server/pin/guard";
 import { getSecretStore } from "@/server/secret-store";
-import { syncAll, syncConnection, type ConnectionSyncResult } from "@/server/sync";
+import { syncConnection, type ConnectionSyncResult } from "@/server/sync";
+import { syncEverything, syncIfStale } from "@/server/sync/schedule";
 
 const deps = (db: Db): Deps => ({ db, plaid: getPlaid(), secrets: getSecretStore() });
 const userFacing = [ConnectionError, PlaidConfigError];
@@ -83,7 +84,7 @@ export type SyncNowState = { status: "idle" } | { status: "done"; ok: boolean; m
 /** Syncs every Connection now. No PIN: Sync only reads from Plaid. */
 export async function syncNowAction(): Promise<SyncNowState> {
   try {
-    const results = await syncAll(deps(await getDb()));
+    const results = await syncEverything(deps(await getDb()));
     refresh();
     if (results.length === 0) return { status: "done", ok: true, message: "No Connections to sync." };
     return {
@@ -110,4 +111,19 @@ const removeGuarded = pinGuarded(
 /** PIN-guarded: removes a Connection at Plaid and deletes its access token. */
 export async function removeConnectionAction(prev: PinFormState, formData: FormData): Promise<PinFormState> {
   return removeGuarded(prev, formData);
+}
+
+/**
+ * Called once when the app opens: Syncs unless the last Sync was in the last 5 minutes.
+ * Returns whether it ran, so the page knows to refresh. Failures stay quiet here; the
+ * Connections page and notifications report them.
+ */
+export async function syncOnOpenAction(): Promise<boolean> {
+  try {
+    const ran = await syncIfStale(deps(await getDb()));
+    return ran !== null;
+  } catch (e) {
+    if (userFacing.some((E) => e instanceof E)) return false;
+    throw e;
+  }
 }
