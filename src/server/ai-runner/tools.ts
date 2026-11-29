@@ -1,0 +1,163 @@
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { z } from "zod";
+import { summarizeBalances } from "../balances";
+import type { Db } from "../db";
+import { accounts, connections, holdings, securities } from "../db/schema";
+import { dailyNetWorth, localDate } from "../net-worth";
+import { listRecurring } from "../recurring";
+import { monthlySpending } from "../spending";
+import { listTransactions, parseFilters } from "../transactions";
+
+/**
+ * Leafly's tools for Claude, served over MCP by /api/mcp (docs/adr/0009). Every tool only
+ * reads (docs/adr/0002). Masking (docs/adr/0005): account masks, official names and any
+ * personal identity data never leave; amounts, merchant names and Account names may.
+ */
+
+/** Long digit runs in a bank's description can be account or reference numbers. */
+export const maskDigits = (s: string) => s.replace(/\d{4,}/g, "••••");
+
+const num = (v: string | null) => (v === null ? null : Number(v));
+const json = (data: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(data) }] });
+const readOnly = { readOnlyHint: true, openWorldHint: false } as const;
+const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
+
+export function createToolServer(db: Db, env: string, now = new Date()): McpServer {
+  const server = new McpServer({ name: "leafly", version: "1.0.0" });
+
+  server.registerTool(
+    "get_balances",
+    {
+      description:
+        "Every Account with its Current balance and Available balance, plus totals: cash, investments, credit cards, loans, total assets, total liabilities and Net worth. Liabilities are positive amounts owed.",
+      annotations: readOnly,
+    },
+    async () => {
+      const list = await db
+        .select({
+          id: accounts.id,
+          institution: connections.institutionName,
+          name: accounts.name,
+          type: accounts.type,
+          subtype: accounts.subtype,
+          currentBalance: accounts.currentBalance,
+          availableBalance: accounts.availableBalance,
+          currency: accounts.isoCurrencyCode,
+        })
+        .from(accounts)
+        .innerJoin(connections, eq(connections.id, accounts.connectionId))
+        .where(and(eq(connections.plaidEnv, env), isNull(connections.removedAt)));
+      return json({
+        totals: summarizeBalances(list),
+        accounts: list.map((a) => ({ ...a, currentBalance: num(a.currentBalance), availableBalance: num(a.availableBalance) })),
+      });
+    },
+  );
+
+  server.registerTool(
+    "get_net_worth_history",
+    {
+      description: "Net worth and its parts by Account type, one point per day, oldest first. Liabilities are positive amounts owed.",
+      inputSchema: { days: z.number().int().min(1).max(3650).default(90).describe("How many days back to go") },
+      annotations: readOnly,
+    },
+    async ({ days }) => {
+      const from = localDate(new Date(now.getTime() - days * 86_400_000));
+      return json((await dailyNetWorth(db, env)).filter((p) => p.date >= from));
+    },
+  );
+
+  server.registerTool(
+    "get_spending",
+    {
+      description:
+        "Spending, income and Cash flow per month from bank and credit card Accounts, with spending per Category. Transfers between the owner's own Accounts are left out. Oldest month first.",
+      inputSchema: { months: z.number().int().min(1).max(24).default(6).describe("How many recent months") },
+      annotations: readOnly,
+    },
+    async ({ months }) => json((await monthlySpending(db, env)).slice(-months)),
+  );
+
+  server.registerTool(
+    "get_recurring_charges",
+    {
+      description:
+        "Recurring charges detected from Transaction history: merchant, Category, frequency, last amount and date, yearly cost, and whether one looks overdue (perhaps cancelled). `decision` is the owner's: confirmed, or null if not reviewed. Largest yearly cost first.",
+      annotations: readOnly,
+    },
+    async () => {
+      const list = await listRecurring(db, env, localDate(now));
+      return json(list.filter((r) => r.decision !== "dismissed"));
+    },
+  );
+
+  server.registerTool(
+    "get_holdings",
+    {
+      description:
+        "Every current Holding in investment Accounts: the Security (Ticker symbol, name, type), quantity, price, value and Cost basis, largest value first, plus the total value.",
+      annotations: readOnly,
+    },
+    async () => {
+      const rows = await db
+        .select({
+          institution: connections.institutionName,
+          account: accounts.name,
+          ticker: securities.tickerSymbol,
+          security: securities.name,
+          type: securities.type,
+          quantity: holdings.quantity,
+          price: sql<string | null>`coalesce(${holdings.institutionPrice}, ${securities.closePrice})`,
+          value: holdings.institutionValue,
+          costBasis: holdings.costBasis,
+          currency: holdings.isoCurrencyCode,
+        })
+        .from(holdings)
+        .innerJoin(securities, eq(securities.id, holdings.securityId))
+        .innerJoin(accounts, eq(accounts.id, holdings.accountId))
+        .innerJoin(connections, eq(connections.id, holdings.connectionId))
+        .where(and(eq(connections.plaidEnv, env), isNull(connections.removedAt), isNull(holdings.removedAt)))
+        .orderBy(sql`${holdings.institutionValue} desc nulls last`);
+      const list = rows.map((h) => ({ ...h, quantity: num(h.quantity), price: num(h.price), value: num(h.value), costBasis: num(h.costBasis) }));
+      return json({ totalValue: list.reduce((t, h) => t + (h.value ?? 0), 0), holdings: list });
+    },
+  );
+
+  server.registerTool(
+    "list_transactions",
+    {
+      description:
+        "Individual Transactions, newest first, 100 per page. Use the summary tools first; call this only when individual Transactions are needed. Amount sign: positive is money leaving the Account, negative is money arriving.",
+      inputSchema: {
+        category: z.string().optional().describe('A Category name, such as "Food and drink"'),
+        from: DATE.optional().describe("Earliest date, inclusive"),
+        to: DATE.optional().describe("Latest date, inclusive"),
+        search: z.string().optional().describe("Matched against the merchant name and description"),
+        accountId: z.string().optional().describe("An Account id from get_balances"),
+        page: z.number().int().min(1).default(1),
+      },
+      annotations: readOnly,
+    },
+    async (a) => {
+      const f = parseFilters({ category: a.category, from: a.from, to: a.to, q: a.search, account: a.accountId, page: String(a.page) });
+      const { rows, hasMore } = await listTransactions(db, env, f);
+      return json({
+        hasMore,
+        transactions: rows.map((t) => ({
+          date: t.date,
+          merchant: t.merchantName,
+          description: maskDigits(t.name),
+          amount: Number(t.amount),
+          currency: t.isoCurrencyCode,
+          pending: t.pending,
+          category: t.category,
+          account: t.accountName,
+          institution: t.institutionName,
+        })),
+      });
+    },
+  );
+
+  return server;
+}
