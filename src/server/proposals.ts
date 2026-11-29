@@ -340,10 +340,52 @@ export async function getProposal(db: Db, env: string, id: number) {
   const [p] = await db.select().from(proposals).where(and(eq(proposals.id, id), eq(proposals.plaidEnv, env)));
   if (!p) return null;
   const trades = await db
-    .select({ trade: proposalTrades, account: accounts.name })
+    .select({ trade: proposalTrades, account: accounts.name, accountSubtype: accounts.subtype })
     .from(proposalTrades)
     .innerJoin(accounts, eq(accounts.id, proposalTrades.accountId))
     .where(eq(proposalTrades.proposalId, id))
     .orderBy(proposalTrades.id);
-  return { ...p, trades: trades.map((t) => ({ ...t.trade, account: t.account })) };
+  return { ...p, trades: trades.map((t) => ({ ...t.trade, account: t.account, accountSubtype: t.accountSubtype })) };
+}
+
+/**
+ * The owner's Approval (the caller checks the PIN first). Only an Actionable proposal that
+ * is still proposed and hasn't expired can be approved; that's enforced here, in code.
+ */
+export async function approveProposal(db: Db, env: string, id: number, now = new Date()): Promise<void> {
+  const p = await getProposal(db, env, id);
+  if (!p) throw new ProposalError("That Proposal doesn't exist.");
+  const status = effectiveStatus(p, now);
+  if (status !== "proposed") throw new ProposalError(`This Proposal is ${status}, so it can't be approved.`);
+  if (p.kind !== "actionable" || p.trades.length === 0 || p.trades.some((t) => t.problem)) {
+    throw new ProposalError("Only an Actionable proposal can receive an Approval.");
+  }
+  const [row] = await db
+    .update(proposals)
+    .set({ status: "approved", decidedAt: now })
+    .where(and(eq(proposals.id, id), eq(proposals.status, "proposed")))
+    .returning({ id: proposals.id });
+  if (!row) throw new ProposalError("This Proposal was already decided.");
+}
+
+/** The owner rejects a Proposal that's still proposed (or has expired). */
+export async function rejectProposal(db: Db, env: string, id: number, now = new Date()): Promise<void> {
+  const [row] = await db
+    .update(proposals)
+    .set({ status: "rejected", decidedAt: now })
+    .where(and(eq(proposals.id, id), eq(proposals.plaidEnv, env), eq(proposals.status, "proposed")))
+    .returning({ id: proposals.id });
+  if (!row) throw new ProposalError("This Proposal was already decided.");
+}
+
+/** Workplace Accounts trade on NetBenefits; the rest on Fidelity's trade pages. */
+const WORKPLACE = new Set(["401k", "403b", "457b", "401a", "hsa", "keogh", "profit sharing plan", "thrift savings plan", "retirement"]);
+
+/**
+ * Where to place an Order ticket at Fidelity (docs/adr/0003). The owner signs in there; Leafly
+ * never places Orders.
+ */
+export function fidelityLink(accountSubtype: string | null, securityType: string): string {
+  if (accountSubtype && WORKPLACE.has(accountSubtype.toLowerCase())) return "https://nb.fidelity.com/";
+  return securityType === "mutual fund" ? "https://digital.fidelity.com/ftgw/digital/trade-mutualfund" : "https://digital.fidelity.com/ftgw/digital/trade-equity";
 }
