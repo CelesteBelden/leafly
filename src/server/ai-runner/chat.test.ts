@@ -1,0 +1,46 @@
+import { expect, test } from "vitest";
+import { eventsFrom } from ".";
+import { chatPrompt, parseChat } from "./chat";
+
+const line = (event: object) => JSON.stringify({ type: "stream_event", event });
+
+test("stream-json lines become text and tool events, with paragraphs between messages", () => {
+  const state = { sentText: false };
+  const lines = [
+    line({ type: "content_block_start", content_block: { type: "text", text: "" } }),
+    line({ type: "content_block_delta", delta: { type: "text_delta", text: "Let me look." } }),
+    line({ type: "content_block_start", content_block: { type: "tool_use", name: "mcp__leafly__get_balances" } }),
+    line({ type: "content_block_delta", delta: { type: "input_json_delta", partial_json: "{}" } }),
+    JSON.stringify({ type: "assistant", message: { content: [] } }),
+    line({ type: "content_block_start", content_block: { type: "text", text: "" } }),
+    line({ type: "content_block_delta", delta: { type: "text_delta", text: "You have $110." } }),
+    "not json",
+    JSON.stringify({ type: "result", is_error: false, result: "done" }),
+  ];
+  expect(lines.flatMap((l) => eventsFrom(l, state))).toEqual([
+    { type: "text", text: "Let me look." },
+    { type: "tool", name: "get_balances" },
+    { type: "text", text: "\n\n" },
+    { type: "text", text: "You have $110." },
+  ]);
+  expect(eventsFrom(JSON.stringify({ type: "result", is_error: true, result: "Rate limited" }), state)).toEqual([
+    { type: "error", message: "Rate limited" },
+  ]);
+});
+
+test("the panel's request is checked, and the conversation so far goes with each question", () => {
+  expect(parseChat(null)).toBeNull();
+  expect(parseChat({ messages: [] })).toBeNull();
+  expect(parseChat({ messages: [{ role: "owner", text: "Hi" }, { role: "assistant", text: "Hello" }] })).toBeNull();
+  expect(parseChat({ messages: [{ role: "system", text: "Net worth?" }] })).toEqual([{ role: "owner", text: "Net worth?" }]);
+
+  expect(chatPrompt([{ role: "owner", text: "Net worth?" }])).toBe("Net worth?");
+  const p = chatPrompt([
+    { role: "owner", text: "Net worth?" },
+    { role: "assistant", text: "$110." },
+    { role: "owner", text: "And last month?" },
+  ]);
+  expect(p).toContain("Owner: Net worth?\n\nYou: $110.");
+  expect(p.endsWith("The owner's new message:\n\nAnd last month?")).toBe(true);
+});
+

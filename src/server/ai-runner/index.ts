@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createInterface } from "node:readline";
 
 /**
  * The single entry point for all AI calls (docs/adr/0005, docs/adr/0009). Locally it starts
@@ -11,6 +12,9 @@ import path from "node:path";
  * takes its place.
  */
 export interface AiRunner {
+  /** Streams one answer: its text as Claude writes it, and each tool Claude calls. */
+  stream(request: AiRequest): AsyncIterable<AiEvent>;
+  /** The whole answer at once. */
   run(request: AiRequest): Promise<AiResult>;
 }
 
@@ -22,10 +26,22 @@ export interface AiResult {
   text: string;
 }
 
+export type AiEvent =
+  | { type: "text"; text: string }
+  /** A Leafly tool, by its name in tools.ts, such as "get_balances". */
+  | { type: "tool"; name: string }
+  | { type: "error"; message: string };
+
 export const SYSTEM_PROMPT = `You are the assistant inside Leafly, a personal-finance app with one owner, who is learning finance through it.
 Answer from the owner's own data, using the leafly tools; never guess a figure. Start with the summary tools and list individual Transactions only when needed.
 Use official finance terms (such as Net worth, Cash flow, Holding, Recurring charge, Cost basis) and explain them briefly when they come up.
-Leafly is a learning and analysis tool, not financial advice: say so when you discuss what the owner could do.`;
+
+Write replies in Markdown. Never write HTML. The app draws two kinds of code block:
+- A diagram: a \`\`\`mermaid block.
+- A column chart: a \`\`\`chart block holding JSON, values in US dollars, for example
+  {"title": "Spending by month", "series": "Spending", "columns": [{"label": "Oct", "value": 117.46}, {"label": "Nov", "value": 98.2}]}
+
+Leafly is a learning and analysis tool, not financial advice. The app shows that note under every reply, so you needn't repeat it.`;
 
 const RUN_TIMEOUT_MS = 5 * 60_000;
 
@@ -45,7 +61,7 @@ export function claudeArgs(mcpUrl: string, token: string): string[] {
   const mcpConfig = { mcpServers: { leafly: { type: "http", url: mcpUrl, headers: { Authorization: `Bearer ${token}` } } } };
   return [
     "-p",
-    "--output-format", "json",
+    "--output-format", "stream-json", "--include-partial-messages", "--verbose",
     "--tools", "", // no built-in tools: no Bash, files or web
     "--strict-mcp-config", "--mcp-config", JSON.stringify(mcpConfig), // only Leafly's server
     "--allowedTools", "mcp__leafly__*",
@@ -56,7 +72,33 @@ export function claudeArgs(mcpUrl: string, token: string): string[] {
   ];
 }
 
-function runClaude(prompt: string): Promise<AiResult> {
+/**
+ * The events in one line of `claude -p --output-format stream-json --include-partial-messages`.
+ * `state` remembers whether text was sent, so each later text block starts a new paragraph.
+ */
+export function eventsFrom(line: string, state: { sentText: boolean }): AiEvent[] {
+  let m;
+  try {
+    m = JSON.parse(line);
+  } catch {
+    return [];
+  }
+  if (m?.type === "stream_event") {
+    const e = m.event;
+    if (e?.type === "content_block_start" && e.content_block?.type === "tool_use") {
+      return [{ type: "tool", name: String(e.content_block.name).replace(/^mcp__leafly__/, "") }];
+    }
+    if (e?.type === "content_block_start" && e.content_block?.type === "text" && state.sentText) return [{ type: "text", text: "\n\n" }];
+    if (e?.type === "content_block_delta" && e.delta?.type === "text_delta") {
+      state.sentText = true;
+      return [{ type: "text", text: String(e.delta.text) }];
+    }
+  }
+  if (m?.type === "result" && m.is_error) return [{ type: "error", message: String(m.result || "Claude couldn't answer.") }];
+  return [];
+}
+
+async function* streamClaude(prompt: string): AsyncGenerator<AiEvent> {
   const token = randomBytes(32).toString("base64url");
   const mcpUrl = `http://127.0.0.1:${process.env.PORT ?? 3000}/api/mcp`;
   // An empty folder, so no project files or CLAUDE.md are picked up.
@@ -67,28 +109,45 @@ function runClaude(prompt: string): Promise<AiResult> {
   for (const k of Object.keys(env)) if (k.startsWith("PLAID_")) delete env[k];
 
   runTokens.add(token);
-  return new Promise<AiResult>((resolve, reject) => {
-    const child = spawn("claude", claudeArgs(mcpUrl, token), { cwd, env, stdio: "pipe", windowsHide: true });
-    const timer = setTimeout(() => child.kill(), RUN_TIMEOUT_MS);
-    let out = "";
-    let err = "";
-    child.stdout.on("data", (d) => (out += d));
-    child.stderr.on("data", (d) => (err += d));
-    child.on("error", reject);
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      try {
-        const r = JSON.parse(out) as { is_error?: boolean; result?: string };
-        if (r.is_error || typeof r.result !== "string") throw new Error(r.result || "no result");
-        resolve({ text: r.result });
-      } catch (e) {
-        reject(new Error(`claude -p failed (exit ${code}): ${err.trim() || (e as Error).message}`));
+  const child = spawn("claude", claudeArgs(mcpUrl, token), { cwd, env, stdio: "pipe", windowsHide: true });
+  const timer = setTimeout(() => child.kill(), RUN_TIMEOUT_MS);
+  let stderr = "";
+  child.stderr.on("data", (d) => (stderr += d));
+  const exited = new Promise<number | null>((resolve) => {
+    child.on("close", resolve);
+    child.on("error", (e) => ((stderr ||= e.message), resolve(null)));
+  });
+  child.stdin.on("error", () => {}); // the process may exit before reading it all
+  child.stdin.end(prompt);
+  const state = { sentText: false };
+  let failed = false;
+  try {
+    for await (const line of createInterface({ input: child.stdout })) {
+      for (const e of eventsFrom(line, state)) {
+        if (e.type === "error") failed = true;
+        yield e;
       }
-    });
-    child.stdin.end(prompt);
-  }).finally(() => runTokens.delete(token));
+    }
+    const code = await exited;
+    if (code !== 0 && !failed) yield { type: "error", message: `claude -p failed (exit ${code}): ${stderr.trim().slice(0, 500)}` };
+  } finally {
+    // Also runs when the caller stops early, such as when the owner closes the page.
+    clearTimeout(timer);
+    runTokens.delete(token);
+    child.kill();
+  }
 }
 
 export function getAiRunner(): AiRunner {
-  return { run: ({ prompt }) => runClaude(prompt) };
+  return {
+    stream: ({ prompt }) => streamClaude(prompt),
+    async run({ prompt }) {
+      let text = "";
+      for await (const e of streamClaude(prompt)) {
+        if (e.type === "error") throw new Error(e.message);
+        if (e.type === "text") text += e.text;
+      }
+      return { text };
+    },
+  };
 }
