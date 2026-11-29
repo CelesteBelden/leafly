@@ -1,0 +1,221 @@
+import { randomUUID } from "node:crypto";
+import { and, asc, eq, isNull } from "drizzle-orm";
+import { PlaidError } from "plaid";
+import type { Db } from "../db";
+import { accounts, connections, plaidPayloads } from "../db/schema";
+import type { Plaid } from "../plaid/client";
+import type { SecretStore } from "../secret-store";
+
+/**
+ * Adding, listing and removing Connections. Callers must verify the PIN first: these
+ * functions trust that they're only reached through `pinGuarded` actions.
+ */
+export type Deps = { db: Db; plaid: Plaid; secrets: SecretStore; now?: () => Date };
+
+/** Which Link settings a new Connection uses (docs/research/plaid-fidelity-and-quotes.md). */
+export type ConnectionKind = "bank" | "investment";
+
+/** A failure to show the owner as-is. */
+export class ConnectionError extends Error {}
+
+const HISTORY_DAYS = 730; // 24 months: the maximum, and fixed once a Connection exists (docs/plan.md)
+const SESSION_MS = 30 * 60 * 1000;
+
+// Link tokens issued after a PIN check. Completing a Link needs one, so the public-token
+// exchange can't be reached without the PIN. Single process, so memory is enough.
+type Session = { kind: ConnectionKind; expiresAt: number };
+const g = globalThis as typeof globalThis & { __leaflyLinkSessions?: Map<string, Session> };
+const sessions = (g.__leaflyLinkSessions ??= new Map());
+
+export const accessTokenSecret = (connectionId: string) => `plaid-access-${connectionId}`;
+
+/** Creates a single-use link token for opening Plaid Link. */
+export async function startLink(deps: Deps, kind: ConnectionKind): Promise<string> {
+  const settings =
+    kind === "bank"
+      ? { products: ["transactions" as const] }
+      : // Asking for Transactions on a brokerage can hide 401(k) and HSA Accounts in Link.
+        { products: ["investments" as const], optional_products: ["transactions" as const] };
+  const res = await call(() =>
+    deps.plaid.link.createToken({
+      client_name: "Leafly",
+      language: "en",
+      country_codes: ["US"],
+      user: { client_user_id: "leafly-owner" },
+      transactions: { days_requested: HISTORY_DAYS },
+      ...settings,
+    }),
+  );
+  const now = (deps.now?.() ?? new Date()).getTime();
+  for (const [token, s] of sessions) if (s.expiresAt <= now) sessions.delete(token);
+  sessions.set(res.link_token, { kind, expiresAt: now + SESSION_MS });
+  return res.link_token;
+}
+
+/**
+ * Finishes Plaid Link: checks for a duplicate before exchanging the public token (each new
+ * access token permanently uses one of the Trial plan's 10 Connections), then stores the
+ * access token in the secret store and the Connection's Accounts in the database.
+ */
+export async function completeLink(
+  deps: Deps,
+  input: { linkToken: string; publicToken: string; institutionId: string | null },
+): Promise<{ connectionId: string; institutionName: string; accountsError?: string }> {
+  const session = sessions.get(input.linkToken);
+  sessions.delete(input.linkToken);
+  if (!session || session.expiresAt <= (deps.now?.() ?? new Date()).getTime()) {
+    throw new ConnectionError("This Link session has expired. Add the Connection again.");
+  }
+
+  if (input.institutionId) {
+    const existing = await activeConnectionFor(deps.db, input.institutionId);
+    if (existing) {
+      throw new ConnectionError(
+        `${existing.institutionName} is already connected. If it has stopped syncing, use Re-authentication instead of linking it again.`,
+      );
+    }
+  }
+
+  const exchanged = await call(() => deps.plaid.item.exchangePublicToken({ public_token: input.publicToken }));
+  const id = randomUUID();
+  await deps.secrets.set(accessTokenSecret(id), exchanged.access_token);
+
+  let institutionName: string;
+  try {
+    const item = await call(() => deps.plaid.item.get({ access_token: exchanged.access_token }));
+    const institutionId = item.item.institution_id ?? input.institutionId ?? "unknown";
+    institutionName =
+      item.item.institution_name ??
+      (await call(() => deps.plaid.institutions.getById({ institution_id: institutionId, country_codes: ["US"] })))
+        .institution.name;
+
+    await deps.db.insert(connections).values({
+      id,
+      plaidItemId: exchanged.item_id,
+      institutionId,
+      institutionName,
+      kind: session.kind,
+    });
+    await deps.db.insert(plaidPayloads).values({ connectionId: id, endpoint: "/item/get", payload: item });
+  } catch (e) {
+    // The Connection was never saved: leave no orphaned token, and remove the Item at Plaid so
+    // it stops billing. (The Trial plan slot is used either way.)
+    await deps.plaid.item.remove({ access_token: exchanged.access_token }).catch(() => undefined);
+    await deps.secrets.delete(accessTokenSecret(id));
+    throw e;
+  }
+
+  // From here the Connection is saved. Losing it over a temporary failure would waste a slot,
+  // so an Accounts failure is reported and the next Sync tries again.
+  try {
+    await refreshAccounts(deps, id);
+    return { connectionId: id, institutionName };
+  } catch (e) {
+    if (!(e instanceof ConnectionError)) throw e;
+    return { connectionId: id, institutionName, accountsError: e.message };
+  }
+}
+
+/** Fetches the Connection's Accounts and Balances from Plaid and stores them. */
+export async function refreshAccounts(deps: Deps, connectionId: string): Promise<void> {
+  const accessToken = await requireToken(deps, connectionId);
+  const res = await call(() => deps.plaid.accounts.get({ access_token: accessToken }));
+  await deps.db.insert(plaidPayloads).values({ connectionId, endpoint: "/accounts/get", payload: res });
+  const now = deps.now?.() ?? new Date();
+  for (const a of res.accounts) {
+    const row = {
+      connectionId,
+      name: a.name,
+      officialName: a.official_name ?? null,
+      mask: a.mask ?? null,
+      type: a.type,
+      subtype: a.subtype ?? null,
+      currentBalance: toNumeric(a.balances.current),
+      availableBalance: toNumeric(a.balances.available),
+      isoCurrencyCode: a.balances.iso_currency_code ?? null,
+      updatedAt: now,
+    };
+    await deps.db
+      .insert(accounts)
+      .values({ id: a.account_id, ...row })
+      .onConflictDoUpdate({ target: accounts.id, set: row });
+  }
+}
+
+export type ConnectionWithAccounts = typeof connections.$inferSelect & {
+  accounts: (typeof accounts.$inferSelect)[];
+};
+
+/** Every Connection that hasn't been removed, oldest first, with its Accounts. */
+export async function listConnections(db: Db): Promise<ConnectionWithAccounts[]> {
+  const rows = await db.select().from(connections).where(isNull(connections.removedAt)).orderBy(asc(connections.createdAt));
+  return Promise.all(
+    rows.map(async (c) => ({
+      ...c,
+      accounts: await db.select().from(accounts).where(eq(accounts.connectionId, c.id)).orderBy(asc(accounts.name)),
+    })),
+  );
+}
+
+/**
+ * Removes a Connection at Plaid and deletes its access token. The row and its history stay,
+ * marked removed (docs/adr/0006). On the Trial plan this does not free a Connection slot.
+ */
+export async function removeConnection(deps: Deps, connectionId: string): Promise<string> {
+  const [conn] = await deps.db
+    .select()
+    .from(connections)
+    .where(and(eq(connections.id, connectionId), isNull(connections.removedAt)));
+  if (!conn) throw new ConnectionError("That Connection doesn't exist or was already removed.");
+
+  const token = await deps.secrets.get(accessTokenSecret(connectionId));
+  if (token) {
+    try {
+      await call(() => deps.plaid.item.remove({ access_token: token }));
+    } catch (e) {
+      // Already gone at Plaid is fine; anything else means it may still be active, so stop.
+      if (!(e instanceof ConnectionError && /ITEM_NOT_FOUND|INVALID_ACCESS_TOKEN/.test(e.message))) throw e;
+    }
+    await deps.secrets.delete(accessTokenSecret(connectionId));
+  }
+  await deps.db
+    .update(connections)
+    .set({ removedAt: deps.now?.() ?? new Date() })
+    .where(eq(connections.id, connectionId));
+  return conn.institutionName;
+}
+
+async function activeConnectionFor(db: Db, institutionId: string) {
+  const [row] = await db
+    .select()
+    .from(connections)
+    .where(and(eq(connections.institutionId, institutionId), isNull(connections.removedAt)));
+  return row;
+}
+
+async function requireToken(deps: Deps, connectionId: string): Promise<string> {
+  const token = await deps.secrets.get(accessTokenSecret(connectionId));
+  if (!token) throw new ConnectionError("This Connection's access token is missing. Remove it and link it again.");
+  return token;
+}
+
+function toNumeric(n: number | null | undefined): string | null {
+  return n === null || n === undefined ? null : String(n);
+}
+
+/**
+ * Runs a Plaid call and turns its errors into a ConnectionError carrying only Plaid's error
+ * code and message, never the request (which holds the secret).
+ */
+async function call<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof PlaidError) {
+      const body = (e.body ?? {}) as { error_code?: string; error_message?: string; display_message?: string | null };
+      const text = body.display_message ?? body.error_message ?? `Plaid request failed (HTTP ${e.statusCode ?? "?"})`;
+      throw new ConnectionError(body.error_code ? `${text} [${body.error_code}]` : text);
+    }
+    throw e;
+  }
+}

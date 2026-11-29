@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, type ReactNode } from "react";
+import { useActionState, useEffect, useRef, type ReactNode } from "react";
 import type { PinFormState } from "@/server/pin/guard";
 import { PinInput } from "./pin-input";
 import { buttonClass, FormStatus } from "./form-status";
@@ -11,14 +11,26 @@ type Props = {
   submitLabel: string;
   /** Extra fields the action needs; the PIN field is added after them. */
   children?: ReactNode;
+  /** Called once each time the action succeeds, with any data it returned. */
+  onDone?: (data: Record<string, string> | undefined) => void;
+  /** Hide the success message, for example when `onDone` shows its own. */
+  quietOnDone?: boolean;
 };
 
 /**
  * The reusable PIN prompt. It wraps any action that needs the PIN: Approvals, Policy
  * revisions, and adding or removing a Connection.
  */
-export function PinForm({ action, submitLabel, children }: Props) {
+export function PinForm({ action, submitLabel, children, onDone, quietOnDone = false }: Props) {
   const [state, formAction, pending] = useActionState(action, { status: "idle" });
+  const onDoneRef = useRef(onDone);
+  useEffect(() => {
+    onDoneRef.current = onDone;
+  });
+  useEffect(() => {
+    if (state.status === "done") onDoneRef.current?.(state.data);
+  }, [state]);
+  const shown = quietOnDone && state.status === "done" ? { status: "idle" as const } : state;
   return (
     <form action={formAction} className="flex flex-col gap-4">
       {children}
@@ -26,7 +38,7 @@ export function PinForm({ action, submitLabel, children }: Props) {
       <button type="submit" disabled={pending} className={buttonClass}>
         {pending ? "Checking…" : submitLabel}
       </button>
-      <FormStatus state={state} />
+      <FormStatus state={shown} />
     </form>
   );
 }

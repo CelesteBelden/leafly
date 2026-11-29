@@ -31,6 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               Leafly
             </Link>
             <Link href="/" className="hover:underline">Dashboard</Link>
+            <Link href="/connections" className="hover:underline">Connections</Link>
             <Link href="/settings" className="ml-auto hover:underline">Settings</Link>
           </nav>
         </header>
