@@ -22,3 +22,7 @@ Thumbs.db
 # Local tooling
 .vercel/
 .claude/settings.local.json
+*.pem
+/build
+.pnp
+.pnp.*

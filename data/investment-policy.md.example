@@ -1,0 +1,30 @@
+# Investment Policy Statement (example)
+
+Copy this file to `data/investment-policy.md` and make it your own. Every Proposal must follow it.
+These values are placeholders, not advice.
+
+## Goals
+
+- Long-term growth for retirement, roughly 30 years away.
+
+## Risk tolerance
+
+- Moderate. Willing to ride out a 30% drop without selling.
+
+## Target allocation
+
+| Asset class | Target | Allowed drift |
+|---|---|---|
+| Stocks | 80% | ±5% |
+| Bonds | 15% | ±5% |
+| Cash | 5% | ±3% |
+
+## Rules
+
+- Prefer low-cost index Funds with an Expense ratio under 0.20%.
+- No single Security above 10% of the Portfolio, except broad index Funds.
+- Rebalance when any Asset class drifts past its allowed drift.
+
+## Exclusions
+
+- No options, margin, short selling, or crypto in Actionable proposals.

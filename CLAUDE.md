@@ -6,6 +6,8 @@ A local personal-finance app for one owner. It syncs bank and investment data th
 - **Terms:** use the exact terms in [GLOSSARY.md](GLOSSARY.md) in code, UI copy, prompts and issues. The owner is learning finance through this app, so the official term is always the right one. When a new domain term comes up, add it to the glossary first.
 - **Decisions:** read [docs/adr/](docs/adr/) before changing how data is synced, stored, shown to Claude, or acted on. Record a new decision as the next numbered ADR.
 
+@AGENTS.md
+
 ## Guardrails
 
 - **Claude proposes, the owner decides** ([ADR-0002](docs/adr/0002-claude-proposes-the-owner-decides.md)). Every tool exposed to the in-app AI either reads data or writes a Proposal or a suggested Policy revision. Placing Orders, changing the IPS, and adding or removing Connections run only in app code, behind the PIN.
