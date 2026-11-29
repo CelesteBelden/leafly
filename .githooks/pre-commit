@@ -1,0 +1,7 @@
+#!/bin/sh
+# Blocks commits that contain secrets. This repo is public: see docs/adr/0007.
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks is not installed. Install it (winget install Gitleaks.Gitleaks) and retry." >&2
+  exit 1
+fi
+exec gitleaks git --pre-commit --staged --redact --no-banner
