@@ -55,3 +55,11 @@ export function lookupTerm(name: string): GlossaryEntry {
 export function allTerms(): GlossaryEntry[] {
   return [...glossary.values()];
 }
+
+/** A term's path segment, as in /learn/cash-flow. */
+export const termSlug = (term: string) => term.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+/** The entry whose slug this is, or undefined. */
+export function lookupSlug(slug: string): GlossaryEntry | undefined {
+  return allTerms().find((e) => termSlug(e.term) === slug);
+}

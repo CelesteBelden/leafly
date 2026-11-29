@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { lookupTerm } from "@/server/glossary";
+import { lookupTerm, termSlug } from "@/server/glossary";
 import { TermTooltip } from "./term-tooltip";
 
 /**
@@ -10,7 +10,7 @@ import { TermTooltip } from "./term-tooltip";
 export function Term({ name, children }: { name: string; children?: ReactNode }) {
   const entry = lookupTerm(name);
   return (
-    <TermTooltip term={entry.term} definition={entry.definition}>
+    <TermTooltip term={entry.term} definition={entry.definition} lessonHref={`/learn/${termSlug(entry.term)}`}>
       {children ?? entry.term}
     </TermTooltip>
   );
