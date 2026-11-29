@@ -43,6 +43,13 @@
       "when": 1795933051853,
       "tag": "0005_clumsy_payback",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795934053380,
+      "tag": "0006_flippant_victor_mancha",
+      "breakpoints": true
     }
   ]
 }

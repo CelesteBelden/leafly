@@ -185,6 +185,8 @@ export const transactions = pgTable(
   (t) => [
     index("transactions_account_date_idx").on(t.accountId, t.date),
     index("transactions_connection_idx").on(t.connectionId),
+    // The Transactions list sorts every Account's history by date.
+    index("transactions_date_idx").on(t.date, t.id),
   ],
 );
 
