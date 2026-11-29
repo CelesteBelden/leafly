@@ -1,7 +1,7 @@
 import { PlaidClient, PlaidEnvironment } from "plaid";
 
 /** The slice of the Plaid client Leafly uses, so tests can pass a fake. */
-export type Plaid = Pick<PlaidClient, "link" | "item" | "accounts" | "institutions" | "sandbox">;
+export type Plaid = Pick<PlaidClient, "link" | "item" | "accounts" | "institutions" | "sandbox" | "transactions">;
 
 export type PlaidEnvName = "sandbox" | "production";
 

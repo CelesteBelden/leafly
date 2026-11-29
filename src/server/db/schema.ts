@@ -1,4 +1,4 @@
-import { bigint, index, jsonb, numeric, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, date, index, jsonb, numeric, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 /** App-wide key-value settings, such as the PIN hash or Sync cursors. */
 export const appSettings = pgTable("app_settings", {
@@ -23,6 +23,9 @@ export const connections = pgTable("connections", {
   plaidEnv: text("plaid_env").notNull().default("sandbox"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   removedAt: timestamp("removed_at", { withTimezone: true }),
+  /** Where the next /transactions/sync resumes. Saved in the same database transaction as the changes it covers. */
+  transactionsCursor: text("transactions_cursor"),
+  lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
 });
 
 /** An Account at an Institution, with its latest Balances. Keyed by Plaid's account_id. */
@@ -43,6 +46,42 @@ export const accounts = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("accounts_connection_idx").on(t.connectionId)],
+);
+
+/**
+ * A Transaction, keyed by Plaid's transaction_id. Append-only: when the Institution withdraws
+ * or replaces one (a Pending transaction becoming Posted, say), it becomes a Removed
+ * transaction via `removedAt` and is hidden, never deleted (docs/adr/0006).
+ */
+export const transactions = pgTable(
+  "transactions",
+  {
+    id: text("id").primaryKey(),
+    connectionId: uuid("connection_id").notNull().references(() => connections.id),
+    accountId: text("account_id").notNull().references(() => accounts.id),
+    /** Plaid's sign convention: positive is money leaving the Account, negative is money arriving. */
+    amount: numeric("amount", { precision: 19, scale: 4 }).notNull(),
+    isoCurrencyCode: text("iso_currency_code"),
+    date: date("date").notNull(),
+    authorizedDate: date("authorized_date"),
+    datetime: timestamp("datetime", { withTimezone: true }),
+    name: text("name").notNull(),
+    merchantName: text("merchant_name"),
+    pending: boolean("pending").notNull(),
+    /** On a Posted transaction, the Pending transaction it replaced. */
+    pendingTransactionId: text("pending_transaction_id"),
+    /** Plaid's personal finance category, the starting point for Categories (docs/plan.md). */
+    plaidCategoryPrimary: text("plaid_category_primary"),
+    plaidCategoryDetailed: text("plaid_category_detailed"),
+    paymentChannel: text("payment_channel"),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("transactions_account_date_idx").on(t.accountId, t.date),
+    index("transactions_connection_idx").on(t.connectionId),
+  ],
 );
 
 /**
