@@ -7,9 +7,11 @@ import { PlaidError } from "plaid";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { completeLink, removeConnection, startLink, type Deps } from "../connections";
 import { openDb, type Db } from "../db";
+import { transactions } from "../db/schema";
 import { getPlaid, plaidEnv } from "../plaid/client";
 import type { SecretStore } from "../secret-store";
 import { recentTransactions, syncConnection } from "./index";
+import { listHoldings } from "./investments";
 
 try {
   process.loadEnvFile(path.join(process.cwd(), ".env.local"));
@@ -35,7 +37,7 @@ describe.runIf(enabled)("Plaid Sandbox sync", () => {
   });
   afterAll(() => close());
 
-  test("syncs a new Connection's history, and a second Sync is a no-op", { timeout: 120_000 }, async () => {
+  test("syncs a new Connection's history without duplicates", { timeout: 120_000 }, async () => {
     const linkToken = await startLink(deps, "bank");
     let publicToken: string;
     try {
@@ -48,27 +50,61 @@ describe.runIf(enabled)("Plaid Sandbox sync", () => {
       throw e;
     }
     const { connectionId } = await completeLink(deps, { linkToken, publicToken, institutionId: "ins_109508" });
+    try {
+      // Plaid builds a new Item's history in the background; poll as a fresh team must.
+      let status = "";
+      for (let i = 0; i < 20 && status !== "HISTORICAL_UPDATE_COMPLETE"; i++) {
+        const r = await syncConnection(deps, connectionId);
+        if (!r.ok) throw new Error(r.error);
+        status = r.historyStatus;
+        if (status !== "HISTORICAL_UPDATE_COMPLETE") await new Promise((res) => setTimeout(res, 3000));
+      }
+      expect(status).toBe("HISTORICAL_UPDATE_COMPLETE");
 
-    // Plaid builds a new Item's history in the background; poll as a fresh team must.
-    let total = 0;
-    let status = "";
-    for (let i = 0; i < 20 && status !== "HISTORICAL_UPDATE_COMPLETE"; i++) {
-      const r = await syncConnection(deps, connectionId);
-      if (!r.ok) throw new Error(r.error);
-      total += r.added;
-      status = r.historyStatus;
-      if (status !== "HISTORICAL_UPDATE_COMPLETE") await new Promise((res) => setTimeout(res, 3000));
+      // Sandbox may still trickle in Transactions after that status, so don't assert "nothing
+      // new". Assert what matters: Syncing again never duplicates a Transaction.
+      const before = await db.select({ id: transactions.id }).from(transactions);
+      expect(before.length).toBeGreaterThan(0);
+      const again = await syncConnection(deps, connectionId);
+      if (!again.ok) throw new Error(again.error);
+      const after = await db.select({ id: transactions.id }).from(transactions);
+      expect(after.length).toBe(before.length + again.added);
+      expect(new Set(after.map((t) => t.id)).size).toBe(after.length);
+
+      const recent = await recentTransactions(db, connectionId, 3);
+      expect(recent[0].name).toBeTruthy();
+    } finally {
+      await removeConnection(deps, connectionId);
     }
-    expect(status).toBe("HISTORICAL_UPDATE_COMPLETE");
-    expect(total).toBeGreaterThan(0);
+  });
 
-    const again = await syncConnection(deps, connectionId);
-    expect(again).toMatchObject({ ok: true, added: 0 });
+  test("syncs an investment Connection's Holdings and Securities", { timeout: 120_000 }, async () => {
+    const linkToken = await startLink(deps, "investment");
+    let publicToken: string;
+    try {
+      ({ public_token: publicToken } = await deps.plaid.sandbox.createPublicToken({
+        institution_id: "ins_109508",
+        initial_products: ["investments"],
+      }));
+    } catch (e) {
+      if (e instanceof PlaidError) throw new Error(`Plaid ${e.statusCode}`);
+      throw e;
+    }
+    const { connectionId } = await completeLink(deps, { linkToken, publicToken, institutionId: "ins_109508" });
+    try {
+      let result = await syncConnection(deps, connectionId);
+      for (let i = 0; i < 20 && result.ok && result.investments?.status === "preparing"; i++) {
+        await new Promise((res) => setTimeout(res, 3000));
+        result = await syncConnection(deps, connectionId);
+      }
+      if (!result.ok) throw new Error(result.error);
+      expect(result.investments).toMatchObject({ status: "ok" });
 
-    const recent = await recentTransactions(db, connectionId, 3);
-    expect(recent.length).toBeGreaterThan(0);
-    expect(recent[0].name).toBeTruthy();
-
-    await removeConnection(deps, connectionId);
+      const list = await listHoldings(db, connectionId);
+      expect(list.length).toBeGreaterThan(0);
+      expect(list.some((h) => h.security.type)).toBe(true);
+    } finally {
+      await removeConnection(deps, connectionId);
+    }
   });
 });

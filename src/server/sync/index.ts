@@ -10,6 +10,7 @@ import {
 import { connections, plaidPayloads, transactions } from "../db/schema";
 import type { Db } from "../db";
 import type { Plaid } from "../plaid/client";
+import { pullInvestments, type InvestmentsSyncResult } from "./investments";
 
 type SyncPage = Awaited<ReturnType<Plaid["transactions"]["sync"]>>;
 type PlaidTransaction = SyncPage["added"][number];
@@ -24,6 +25,8 @@ export type ConnectionSyncResult =
       removed: number;
       /** Plaid's progress on pulling history; anything but HISTORICAL_UPDATE_COMPLETE means more is coming. */
       historyStatus: string;
+      /** Only for Connections linked as investments. */
+      investments?: InvestmentsSyncResult;
     }
   | { connectionId: string; institutionName: string; ok: false; error: string; code?: string };
 
@@ -50,7 +53,7 @@ export function syncAll(deps: Deps): Promise<ConnectionSyncResult[]> {
       .from(connections)
       .where(and(isNull(connections.removedAt), eq(connections.plaidEnv, envOf(deps))));
     const results: ConnectionSyncResult[] = [];
-    for (const c of list) results.push(await syncOne(deps, c.id, c.institutionName));
+    for (const c of list) results.push(await syncOne(deps, c));
     return results;
   });
 }
@@ -60,19 +63,28 @@ export function syncConnection(deps: Deps, connectionId: string): Promise<Connec
   return exclusive(async () => {
     const [c] = await deps.db.select().from(connections).where(eq(connections.id, connectionId));
     if (!c) throw new ConnectionError("That Connection doesn't exist.");
-    return syncOne(deps, c.id, c.institutionName);
+    return syncOne(deps, c);
   });
 }
 
-async function syncOne(deps: Deps, connectionId: string, institutionName: string): Promise<ConnectionSyncResult> {
+async function syncOne(
+  deps: Deps,
+  c: { id: string; institutionName: string; kind: string },
+): Promise<ConnectionSyncResult> {
+  const base = { connectionId: c.id, institutionName: c.institutionName };
   try {
-    return { connectionId, institutionName, ok: true, ...(await pullTransactions(deps, connectionId)) };
+    let tx: Awaited<ReturnType<typeof pullTransactions>>;
+    try {
+      tx = await pullTransactions(deps, c.id);
+    } catch (e) {
+      if (!(e instanceof ConnectionError && e.code && NO_TRANSACTIONS.has(e.code))) throw e;
+      tx = { added: 0, modified: 0, removed: 0, historyStatus: "NO_TRANSACTIONS" };
+    }
+    const investments = c.kind === "investment" ? await pullInvestments(deps, c.id) : undefined;
+    return { ...base, ok: true, ...tx, investments };
   } catch (e) {
     if (!(e instanceof ConnectionError)) throw e;
-    if (e.code && NO_TRANSACTIONS.has(e.code)) {
-      return { connectionId, institutionName, ok: true, added: 0, modified: 0, removed: 0, historyStatus: "NO_TRANSACTIONS" };
-    }
-    return { connectionId, institutionName, ok: false, error: e.message, code: e.code };
+    return { ...base, ok: false, error: e.message, code: e.code };
   }
 }
 
