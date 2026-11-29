@@ -184,3 +184,22 @@ Sources: [Tiingo pricing](https://www.tiingo.com/about/pricing), [Tiingo IEX doc
 | Does Finnhub `/quote` cover ETFs (VTI) and Mutual funds (FXAIX)? | Free Finnhub key, two calls |
 | Does Tiingo's free plan include IEX real-time? | Free Tiingo key, one `/iex` call (only if Finnhub fails) |
 | Do Columbia Bank's own pages say what this doc attributes to them? | Read columbiabank.com/name in a browser (it blocked automated fetches) |
+
+## Update 2026-11-28: institution search results
+
+Ran `/institutions/search` with `include_optional_metadata: true` using Sandbox keys. Sandbox returns Plaid's real institution metadata and uses no Connections, which settles the "Does Sandbox `/institutions/search` return real Institutions?" question: **yes**.
+
+| institution_id | Name | url | oauth | Bank |
+|---|---|---|---|---|
+| `ins_110430` | Columbia Bank - Business & Personal | columbiabank.com | **true** | **Pacific Northwest: link this one** |
+| `ins_135959` | Columbia Bank - Credit Card | columbiabank.com | false | Pacific Northwest credit cards (a separate Connection) |
+| `ins_119490` | Columbia Bank - Commercial | columbiabank.com | true | Pacific Northwest, commercial |
+| `ins_136364` | Columbia Bank - Commercial Card Program Mgmt | columbiabank.com | false | Pacific Northwest, commercial cards |
+| `ins_109619` | Columbia Bank - Personal | columbiabankonline.com | false | **New Jersey: not this one, despite the name** |
+| `ins_120221` | Columbia Bank - Business | columbiabankonline.com | true | New Jersey |
+| `ins_12` | Fidelity | fidelity.com | **true** | Fidelity: Investments, Transactions, Balance |
+
+- The Pacific Northwest personal record is `ins_110430`. It uses OAuth (the bank's own login page in Link's popup) and supports `transactions` and `transactions_refresh`.
+- There is still no "Umpqua" record.
+- A Columbia credit card needs its own Connection (`ins_135959`, no OAuth), using another of the 10.
+- Still unconfirmed, and only a Production link can tell: whether Fidelity's consent screen includes the NetBenefits 401(k) and HSA.
