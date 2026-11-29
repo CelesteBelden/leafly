@@ -5,6 +5,7 @@ import { Term } from "@/components/glossary/term";
 import { ASSET_CLASSES } from "@/server/asset-classes";
 import { formatMoney } from "@/server/balances";
 import { getDb } from "@/server/db";
+import { termSlug } from "@/server/glossary";
 import { confirmedAllocations } from "@/server/fund-facts";
 import { plaidEnv } from "@/server/plaid/client";
 import { loadPortfolio, type Portfolio } from "@/server/portfolio";
@@ -67,6 +68,9 @@ function StrategyCard({ s, p }: { s: Strategy; p: Portfolio }) {
         <Term name={s.name} />
       </h2>
       <p className="max-w-2xl text-sm text-zinc-700 dark:text-zinc-300">{s.summary}</p>
+      <Link href={`/investments/policy?strategy=${termSlug(s.name)}`} className="self-start text-sm text-emerald-700 underline dark:text-emerald-400">
+        Adopt as a Policy revision
+      </Link>
       <p className="text-sm">
         Aims for:{" "}
         {ASSET_CLASSES.filter((c) => s.allocation[c])
