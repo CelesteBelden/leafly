@@ -1,13 +1,25 @@
 @import "tailwindcss";
 
+/*
+ * Chart colors (dataviz reference palette), validated with its validate_palette.js against
+ * these surfaces: series #257de0 / #338ced, negative #ec4647 / #eb6263 - all checks pass.
+ */
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  --viz-series: #257de0;
+  --viz-negative: #ec4647;
+  --viz-grid: #e7e7e7;
+  --viz-axis: #c2c2c2;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-viz-series: var(--viz-series);
+  --color-viz-negative: var(--viz-negative);
+  --color-viz-grid: var(--viz-grid);
+  --color-viz-axis: var(--viz-axis);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -16,6 +28,10 @@
   :root {
     --background: #0a0a0a;
     --foreground: #ededed;
+    --viz-series: #338ced;
+    --viz-negative: #eb6263;
+    --viz-grid: #303030;
+    --viz-axis: #474747;
   }
 }
 

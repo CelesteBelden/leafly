@@ -28,12 +28,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-full flex-col">
         <header className="border-b border-zinc-200 dark:border-zinc-800">
-          <nav className="mx-auto flex w-full max-w-5xl items-center gap-6 px-4 py-3 text-sm">
+          <nav className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 text-sm">
             <Link href="/" className="text-base font-semibold text-emerald-700 dark:text-emerald-400">
               Leafly
             </Link>
             <Link href="/" className="hover:underline">Dashboard</Link>
             <Link href="/transactions" className="hover:underline">Transactions</Link>
+            <Link href="/spending" className="hover:underline">Spending</Link>
             <Link href="/connections" className="hover:underline">Connections</Link>
             <span className="ml-auto">
               <Suspense fallback={null}>
