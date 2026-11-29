@@ -141,6 +141,13 @@
       "when": 1795988643996,
       "tag": "0019_mean_marvel_boy",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795993345479,
+      "tag": "0020_slimy_nightmare",
+      "breakpoints": true
     }
   ]
 }

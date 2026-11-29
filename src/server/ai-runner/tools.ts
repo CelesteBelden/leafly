@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { summarizeBalances } from "../balances";
+import { listBudgets } from "../budgets";
 import type { Db } from "../db";
 import { accounts, connections, holdings, securities } from "../db/schema";
 import { concentration, fundCosts } from "../costs";
@@ -76,11 +77,11 @@ export function createToolServer(db: Db, env: string, now = new Date(), ipsPath 
     "get_spending",
     {
       description:
-        "Spending, income and Cash flow per month from bank and credit card Accounts, with spending per Category. Transfers between the owner's own Accounts are left out. Oldest month first.",
+        "Spending, income and Cash flow per month from bank and credit card Accounts, with spending per Category. Transfers between the owner's own Accounts are left out. Oldest month first. Also the owner's monthly Budget per Category, to compare with spending.",
       inputSchema: { months: z.number().int().min(1).max(24).default(6).describe("How many recent months") },
       annotations: readOnly,
     },
-    async ({ months }) => json((await monthlySpending(db, env)).slice(-months)),
+    async ({ months }) => json({ months: (await monthlySpending(db, env)).slice(-months), monthlyBudgets: await listBudgets(db, env) }),
   );
 
   server.registerTool(

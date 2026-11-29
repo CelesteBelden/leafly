@@ -422,3 +422,16 @@ export const policyRevisions = pgTable("policy_revisions", {
   note: text("note").notNull(),
   savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** The owner's monthly Budget for one Category: the same limit every month. */
+export const budgets = pgTable(
+  "budgets",
+  {
+    plaidEnv: text("plaid_env").notNull(),
+    /** A Category name, spelled as the Transactions show it. */
+    category: text("category").notNull(),
+    monthly: numeric("monthly", { precision: 19, scale: 2 }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.plaidEnv, t.category] })],
+);
