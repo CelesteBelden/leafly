@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The owner's personal data, including the 40 MB+ database.
+    "data/**",
   ]),
 ]);
 
