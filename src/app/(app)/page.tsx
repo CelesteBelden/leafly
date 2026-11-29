@@ -1,10 +1,123 @@
-export default function Home() {
+import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense, type ReactNode } from "react";
+import { Term } from "@/components/glossary/term";
+import { formatMoney, formatMoneyTile, isLiability, summarizeBalances } from "@/server/balances";
+import { listConnections } from "@/server/connections";
+import { getDb } from "@/server/db";
+import { plaidEnv, PlaidConfigError } from "@/server/plaid/client";
+
+export default function DashboardPage() {
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-8">
       <h1 className="text-3xl font-semibold">Dashboard</h1>
-      <p className="text-zinc-600 dark:text-zinc-400">
-        No Connections yet. Linking accounts arrives in step 1 of the roadmap.
-      </p>
+      <Suspense fallback={<p className="text-zinc-500">Loading Accounts…</p>}>
+        <Overview />
+      </Suspense>
     </div>
+  );
+}
+
+function Tile({ label, value, note }: { label: ReactNode; value: string; note?: string }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+      <span className="text-sm text-zinc-600 dark:text-zinc-400">{label}</span>
+      <span className="text-2xl font-semibold tabular-nums">{value}</span>
+      {note && <span className="text-xs text-zinc-500">{note}</span>}
+    </div>
+  );
+}
+
+async function Overview() {
+  await connection();
+  let env: string;
+  try {
+    env = plaidEnv();
+  } catch (e) {
+    if (e instanceof PlaidConfigError) return <p role="alert" className="text-red-700 dark:text-red-400">{e.message}</p>;
+    throw e;
+  }
+  // Only the active Plaid environment: Sandbox test data never mixes with real balances.
+  const list = (await listConnections(await getDb())).filter((c) => c.plaidEnv === env);
+  if (list.length === 0) {
+    return (
+      <p className="text-zinc-600 dark:text-zinc-400">
+        No <Term name="Connection">Connections</Term> yet.{" "}
+        <Link href="/connections" className="text-emerald-700 underline dark:text-emerald-400">
+          Add your bank or brokerage
+        </Link>{" "}
+        to see your <Term name="Account">Accounts</Term> here.
+      </p>
+    );
+  }
+  const s = summarizeBalances(list.flatMap((c) => c.accounts));
+  return (
+    <>
+      <section aria-label="Totals" className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Tile label={<Term name="Net worth" />} value={formatMoneyTile(s.netWorth)} note="Assets minus what you owe" />
+        <Tile label="Cash" value={formatMoneyTile(s.cash)} note="Checking and savings" />
+        <Tile label="Investments" value={formatMoneyTile(s.investments)} note="Brokerage, 401(k), HSA" />
+        <Tile
+          label="Owed"
+          value={formatMoneyTile(s.liabilities)}
+          note={s.loans > 0 ? "Credit cards and loans" : "Credit cards"}
+        />
+      </section>
+
+      <section className="flex flex-col gap-6">
+        <h2 className="text-xl font-semibold">
+          <Term name="Account">Accounts</Term>
+        </h2>
+        {list.map((c) => (
+          <article key={c.id} className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="font-semibold">{c.institutionName}</h3>
+              <span className="text-xs text-zinc-500">
+                {c.lastSyncedAt ? `Last synced ${c.lastSyncedAt.toLocaleString()}` : "Not synced yet"}
+                {c.health !== "ok" && (
+                  <Link href="/connections" className="ml-2 text-red-700 underline dark:text-red-400">
+                    Needs attention
+                  </Link>
+                )}
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-lg text-left text-sm">
+                <thead className="text-zinc-500">
+                  <tr>
+                    <th className="py-1 pr-4 font-medium">
+                      <Term name="Account" />
+                    </th>
+                    <th className="py-1 pr-4 font-medium">Type</th>
+                    <th className="py-1 pr-4 text-right font-medium">
+                      <Term name="Current balance" />
+                    </th>
+                    <th className="py-1 text-right font-medium">
+                      <Term name="Available balance" />
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {c.accounts.map((a) => (
+                    <tr key={a.id} className="border-t border-zinc-100 dark:border-zinc-800">
+                      <td className="py-2 pr-4">
+                        {a.name}
+                        {a.mask && <span className="ml-2 font-mono text-zinc-500">••{a.mask}</span>}
+                      </td>
+                      <td className="py-2 pr-4 text-zinc-600 dark:text-zinc-400">
+                        {a.subtype ?? a.type}
+                        {isLiability(a.type) && <span className="ml-1 text-xs">(owed)</span>}
+                      </td>
+                      <td className="py-2 pr-4 text-right tabular-nums">{formatMoney(a.currentBalance, a.isoCurrencyCode)}</td>
+                      <td className="py-2 text-right tabular-nums">{formatMoney(a.availableBalance, a.isoCurrencyCode)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </article>
+        ))}
+      </section>
+    </>
   );
 }
