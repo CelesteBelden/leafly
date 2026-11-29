@@ -137,6 +137,18 @@ A change to the IPS, shown as a before-and-after comparison and approved with th
 A named, well-known investing approach, such as the three-fund portfolio or dividend growth. The owner can explore one or adopt it as the basis of the IPS.
 _Avoid_: policy (that is the IPS)
 
+**Three-fund portfolio**:
+A Strategy that holds just three broad index Funds: US stocks, international stocks, and bonds.
+
+**60/40 portfolio**:
+A Strategy that keeps 60% in stocks and 40% in bonds, rebalancing back to that split.
+
+**All-weather portfolio**:
+A Strategy that spreads money across stocks, bonds, gold and commodities so that no single economic season hurts it badly.
+
+**Dividend growth**:
+A Strategy that holds stocks of companies that pay dividends and have raised them for many years.
+
 ## Proposals and orders
 
 **Proposal**:
