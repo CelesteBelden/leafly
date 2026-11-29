@@ -69,7 +69,7 @@ test("balances total one environment and never send masks or official names", as
 test("holdings and spending summaries", async () => {
   const h = await call("get_holdings");
   expect(h).toMatchObject({ totalValue: 5000, holdings: [{ ticker: "VTI", quantity: 20, price: 250, costBasis: 4000, account: "Brokerage" }] });
-  expect(await call("get_spending", { months: 1 })).toMatchObject([{ month: "2026-11", spending: 12 }]);
+  expect(await call("get_spending", { months: 1 })).toMatchObject({ months: [{ month: "2026-11", spending: 12 }], monthlyBudgets: [] });
 });
 
 test("Transactions come on request, with long digit runs masked", async () => {

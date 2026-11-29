@@ -4,11 +4,15 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { ColumnChart, type Column } from "@/components/charts/column-chart";
 import { Term } from "@/components/glossary/term";
+import { BudgetForm } from "@/components/budgets/budget-form";
 import { Tile } from "@/components/tile";
 import { formatMoney, formatMoneyTile } from "@/server/balances";
+import { budgetProgress, listBudgets } from "@/server/budgets";
+import { categoryNames, loadRules } from "@/server/categories";
 import { getDb } from "@/server/db";
 import { plaidEnv, PlaidConfigError } from "@/server/plaid/client";
 import { monthLabel, monthlySpending, monthRange, type MonthSummary } from "@/server/spending";
+import { removeBudgetAction } from "./actions";
 
 export default function SpendingPage({ searchParams }: PageProps<"/spending">) {
   return (
@@ -118,6 +122,8 @@ async function SpendingView({ searchParams }: { searchParams: PageProps<"/spendi
         )}
       </section>
 
+      <Budgets month={m} env={env} />
+
       <section className="flex flex-col gap-6">
         <h2 className="text-xl font-semibold">Each month</h2>
         <figure className="flex flex-col gap-2">
@@ -166,5 +172,73 @@ async function SpendingView({ searchParams }: { searchParams: PageProps<"/spendi
         Transaction to change where it counts.
       </p>
     </>
+  );
+}
+
+/** Each Budget's progress in the selected month, and the form to set one. */
+async function Budgets({ month, env }: { month: MonthSummary; env: string }) {
+  const db = await getDb();
+  const [list, names] = await Promise.all([listBudgets(db, env), categoryNames(db, await loadRules().catch(() => []))]);
+  const rows = budgetProgress(month, list);
+  const total = rows.reduce((t, r) => t + r.monthly, 0);
+  const spent = rows.reduce((t, r) => t + r.spent, 0);
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-xl font-semibold">
+        <Term name="Budget">Budgets</Term> in {monthLabel(month.month)}
+      </h2>
+      {rows.length === 0 ? (
+        <p className="max-w-2xl text-sm text-zinc-600 dark:text-zinc-400">
+          No Budgets yet. A Budget is a monthly limit for a Category; set one below and its progress shows here each month.
+        </p>
+      ) : (
+        <>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            {formatMoney(spent)} of {formatMoney(total)} budgeted across {rows.length} {rows.length === 1 ? "Category" : "Categories"}.
+          </p>
+          <ul className="flex max-w-3xl flex-col gap-3 text-sm">
+            {rows.map((r) => (
+              <li key={r.category} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,12rem)_1fr_auto]">
+                <span className="truncate" title={r.category}>
+                  {r.category}
+                </span>
+                <span
+                  role="progressbar"
+                  aria-label={`${r.category} Budget used`}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(Math.min(r.spent / r.monthly, 1) * 100)}
+                  className="h-3 overflow-hidden rounded-sm bg-viz-grid"
+                >
+                  <span
+                    className={`block h-full rounded-r-sm ${r.over ? "bg-amber-500" : "bg-viz-series"}`}
+                    style={{ width: `${Math.min(r.spent / r.monthly, 1) * 100}%` }}
+                  />
+                </span>
+                <span className="text-right tabular-nums">
+                  {formatMoney(r.spent)} of {formatMoney(r.monthly)}
+                </span>
+                <span className="col-start-2 text-xs">
+                  {r.over ? (
+                    <span className="font-medium text-amber-700 dark:text-amber-400">
+                      <span aria-hidden>⚠ </span>Over by {formatMoney(-r.left)}
+                    </span>
+                  ) : (
+                    <span className="text-zinc-500">{formatMoney(r.left)} left</span>
+                  )}
+                </span>
+                <form action={removeBudgetAction} className="col-start-3 text-right">
+                  <input type="hidden" name="category" value={r.category} />
+                  <button type="submit" className="text-xs text-zinc-500 underline hover:text-zinc-900 dark:hover:text-zinc-100" aria-label={`Remove the ${r.category} Budget`}>
+                    Remove
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <BudgetForm categories={names} />
+    </section>
   );
 }
