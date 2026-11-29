@@ -2,7 +2,7 @@
 // writes the URL to data/url.txt, and logs to data/leafly.log. Used by the Windows startup
 // task (scripts/startup.ps1) and by `pnpm start:local`.
 import { spawn, spawnSync } from "node:child_process";
-import { createWriteStream, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,8 +32,15 @@ async function freePort(from = Number(process.env.LEAFLY_PORT ?? 3000)) {
   throw new Error(`no free port between ${from} and ${from + 49}`);
 }
 
-if (!existsSync(path.join(repo, ".next", "BUILD_ID"))) {
-  say("no production build yet; running next build");
+// Rebuild when there's no build yet, or the code has changed since the last one (say, after a
+// git pull), so the background service never runs stale code.
+const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: repo, encoding: "utf8" }).stdout?.trim() ?? "";
+const dirty = spawnSync("git", ["status", "--porcelain", "--", "src", "drizzle", "package.json", "pnpm-lock.yaml", "next.config.ts"], { cwd: repo, encoding: "utf8" }).stdout?.trim() ?? "";
+const stamp = path.join(data, "build-commit.txt");
+const built = existsSync(stamp) ? readFileSync(stamp, "utf8").trim() : "";
+const wanted = dirty ? `${head}+local-changes-${Date.now()}` : head;
+if (!existsSync(path.join(repo, ".next", "BUILD_ID")) || built !== wanted || dirty) {
+  say(built ? `code changed since the last build (${built.slice(0, 12)} → ${wanted.slice(0, 12)}); rebuilding` : "no production build yet; running next build");
   const build = spawnSync(process.execPath, [next, "build"], { cwd: repo, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
   log.write(build.stdout ?? "");
   log.write(build.stderr ?? "");
@@ -41,6 +48,7 @@ if (!existsSync(path.join(repo, ".next", "BUILD_ID"))) {
     say(`build failed (exit ${build.status})`);
     process.exit(1);
   }
+  writeFileSync(stamp, `${wanted}\n`);
 }
 
 const port = await freePort();
