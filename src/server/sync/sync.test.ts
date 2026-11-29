@@ -93,7 +93,8 @@ describe("syncConnection", () => {
     expect(await cursor()).toBe("c2");
     expect((await db.select().from(plaidPayloads)).length).toBe(2);
     const [t2] = await db.select().from(transactions).where(eq(transactions.id, "t2"));
-    expect(t2).toMatchObject({ amount: "-2500.0000", plaidCategoryPrimary: "FOOD_AND_DRINK", pending: false, date: "2026-11-20" });
+    // Sync re-applies Categories, so a new Transaction starts with Plaid's category.
+    expect(t2).toMatchObject({ amount: "-2500.0000", plaidCategoryPrimary: "FOOD_AND_DRINK", category: "Food and drink", pending: false, date: "2026-11-20" });
     expect((await db.select().from(accounts))[0].currentBalance).toBe("100.0000");
   });
 

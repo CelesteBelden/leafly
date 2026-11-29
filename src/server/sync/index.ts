@@ -7,6 +7,7 @@ import {
   upsertAccounts,
   type Deps,
 } from "../connections";
+import { categorizeAll } from "../categories";
 import { connections, plaidPayloads, transactions } from "../db/schema";
 import type { Db } from "../db";
 import type { Plaid } from "../plaid/client";
@@ -55,6 +56,7 @@ export function syncAll(deps: Deps): Promise<ConnectionSyncResult[]> {
       .where(and(isNull(connections.removedAt), eq(connections.plaidEnv, envOf(deps))));
     const results: ConnectionSyncResult[] = [];
     for (const c of list) results.push(await syncOne(deps, c));
+    await recategorize(deps.db);
     return results;
   });
 }
@@ -64,8 +66,22 @@ export function syncConnection(deps: Deps, connectionId: string): Promise<Connec
   return exclusive(async () => {
     const [c] = await deps.db.select().from(connections).where(eq(connections.id, connectionId));
     if (!c) throw new ConnectionError("That Connection doesn't exist.");
-    return syncOne(deps, c);
+    const result = await syncOne(deps, c);
+    await recategorize(deps.db);
+    return result;
   });
+}
+
+/**
+ * Re-applies Categorization rules, so new Transactions and hand edits to the rules file take
+ * effect. A broken rules file mustn't stop Syncs: the Transactions page shows the problem.
+ */
+async function recategorize(db: Db) {
+  try {
+    await categorizeAll(db);
+  } catch (e) {
+    console.error("Categorization rules weren't applied:", e instanceof Error ? e.message : e);
+  }
 }
 
 async function syncOne(

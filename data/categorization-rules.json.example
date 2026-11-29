@@ -1,0 +1,8 @@
+{
+  "_about": "Copy to data/categorization-rules.json, or let Leafly create it when you save a rule. Each rule gives a Category to every Transaction whose merchant name or description contains the text, ignoring case. When several match, the last one wins. Edits apply at the next Sync.",
+  "rules": [
+    { "contains": "blue bottle", "category": "Coffee" },
+    { "contains": "safeway", "category": "Groceries" },
+    { "contains": "uber", "category": "Transportation" }
+  ]
+}
