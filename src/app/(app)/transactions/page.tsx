@@ -1,5 +1,6 @@
 import Form from "next/form";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { Term } from "@/components/glossary/term";
 import { formatMoney } from "@/server/balances";
@@ -44,6 +45,8 @@ function hrefWith(f: TransactionFilters, over: Partial<TransactionFilters>) {
 }
 
 async function TransactionList({ searchParams }: { searchParams: PageProps<"/transactions">["searchParams"] }) {
+  // searchParams alone doesn't stop partial prefetching from prerendering this; the data is per request.
+  await connection();
   const f = parseFilters(await searchParams);
   let env: string;
   try {
