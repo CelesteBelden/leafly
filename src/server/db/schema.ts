@@ -410,3 +410,15 @@ export const proposalTrades = pgTable("proposal_trades", {
   /** Why this trade can't be approved, if it can't. */
   problem: text("problem"),
 });
+
+/**
+ * Every version of the IPS saved through a Policy revision, newest last. The file in data/
+ * is the current one; this keeps the history (docs/plan.md, IPS and Strategies).
+ */
+export const policyRevisions = pgTable("policy_revisions", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  text: text("text").notNull(),
+  /** What changed, in the owner's words; "Before Leafly kept history" for the first one. */
+  note: text("note").notNull(),
+  savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
+});
