@@ -1,0 +1,170 @@
+import Form from "next/form";
+import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { ColumnChart, type Column } from "@/components/charts/column-chart";
+import { Term } from "@/components/glossary/term";
+import { Tile } from "@/components/tile";
+import { formatMoney, formatMoneyTile } from "@/server/balances";
+import { getDb } from "@/server/db";
+import { plaidEnv, PlaidConfigError } from "@/server/plaid/client";
+import { monthLabel, monthlySpending, monthRange, type MonthSummary } from "@/server/spending";
+
+export default function SpendingPage({ searchParams }: PageProps<"/spending">) {
+  return (
+    <div className="flex flex-col gap-8">
+      <h1 className="text-3xl font-semibold">Spending</h1>
+      <Suspense fallback={<p className="text-zinc-500">Loading spending…</p>}>
+        <SpendingView searchParams={searchParams} />
+      </Suspense>
+    </div>
+  );
+}
+
+const field = "rounded border border-zinc-300 bg-transparent px-2 py-1 dark:border-zinc-700";
+
+/** Columns for a monthly chart; January shows its year so a long history stays readable. */
+const columnsOf = (months: MonthSummary[], value: (m: MonthSummary) => number): Column[] =>
+  months.map((m) => ({
+    key: m.month,
+    short: m.month.endsWith("-01") ? m.month.slice(0, 4) : monthLabel(m.month, true),
+    long: monthLabel(m.month),
+    value: value(m),
+    href: `/spending?month=${m.month}`,
+  }));
+
+async function SpendingView({ searchParams }: { searchParams: PageProps<"/spending">["searchParams"] }) {
+  await connection();
+  const requested = (await searchParams).month;
+  let env: string;
+  try {
+    env = plaidEnv();
+  } catch (e) {
+    if (e instanceof PlaidConfigError) return <p role="alert" className="text-red-700 dark:text-red-400">{e.message}</p>;
+    throw e;
+  }
+  const months = await monthlySpending(await getDb(), env);
+  if (months.length === 0) {
+    return (
+      <p className="text-zinc-600 dark:text-zinc-400">
+        No <Term name="Transaction">Transactions</Term> from bank or credit card <Term name="Account">Accounts</Term> yet.{" "}
+        <Link href="/connections" className="text-emerald-700 underline dark:text-emerald-400">
+          Add a Connection
+        </Link>{" "}
+        to see your spending.
+      </p>
+    );
+  }
+  const m = months.find((x) => x.month === requested) ?? months.at(-1)!;
+  const range = monthRange(m.month);
+  const top = m.categories[0]?.amount ?? 0;
+
+  return (
+    <>
+      <Form key={m.month} action="/spending" className="flex flex-wrap items-end gap-3 text-sm">
+        <label className="flex flex-col gap-1">
+          Month
+          <select name="month" defaultValue={m.month} className={field}>
+            {[...months].reverse().map((x) => (
+              <option key={x.month} value={x.month}>
+                {monthLabel(x.month)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="submit" className="rounded bg-emerald-700 px-3 py-1 text-white hover:bg-emerald-800">
+          Show
+        </button>
+      </Form>
+
+      <section aria-label={`Totals for ${monthLabel(m.month)}`} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Tile label="Spending" value={formatMoneyTile(m.spending)} note={monthLabel(m.month)} />
+        <Tile label="Income" value={formatMoneyTile(m.income)} note="All money in, including refunds" />
+        <Tile
+          label={<Term name="Cash flow" />}
+          value={`${m.cashFlow > 0 ? "+" : ""}${formatMoneyTile(m.cashFlow)}`}
+          note={m.cashFlow >= 0 ? "Income minus spending: you kept money" : "Income minus spending: you spent more than came in"}
+        />
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-xl font-semibold">
+          Spending by <Term name="Category" /> in {monthLabel(m.month)}
+        </h2>
+        {m.categories.length === 0 ? (
+          <p className="text-zinc-600 dark:text-zinc-400">No spending this month.</p>
+        ) : (
+          <ul className="flex flex-col gap-2 text-sm">
+            {m.categories.map((c) => (
+              <li key={c.category}>
+                <Link
+                  href={`/transactions?category=${encodeURIComponent(c.category)}&from=${range.from}&to=${range.to}`}
+                  className="group grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 rounded outline-offset-2 sm:grid-cols-[minmax(0,12rem)_1fr_auto]"
+                >
+                  <span className="truncate group-hover:underline" title={c.category}>
+                    {c.category}
+                  </span>
+                  <span className="h-4" aria-hidden>
+                    <span
+                      className="block h-full rounded-r-sm bg-viz-series group-hover:brightness-110"
+                      style={{ width: `${Math.max((c.amount / top) * 100, 0.5)}%` }}
+                    />
+                  </span>
+                  <span className="text-right tabular-nums">{formatMoney(c.amount)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-6">
+        <h2 className="text-xl font-semibold">Each month</h2>
+        <figure className="flex flex-col gap-2">
+          <figcaption className="text-sm font-medium">Spending</figcaption>
+          <ColumnChart columns={columnsOf(months, (x) => x.spending)} series="Spending" selected={m.month} />
+        </figure>
+        <figure className="flex flex-col gap-2">
+          <figcaption className="text-sm font-medium">
+            <Term name="Cash flow" />{" "}
+            <span className="font-normal text-zinc-500">above the line: money kept · below: spent more than came in</span>
+          </figcaption>
+          <ColumnChart columns={columnsOf(months, (x) => x.cashFlow)} series="Cash flow" selected={m.month} diverging />
+        </figure>
+        <details className="text-sm">
+          <summary className="cursor-pointer text-zinc-600 underline dark:text-zinc-400">Show as a table</summary>
+          <div className="mt-2 overflow-x-auto">
+            <table className="w-full min-w-md text-left">
+              <thead className="text-zinc-500">
+                <tr>
+                  <th className="py-1 pr-4 font-medium">Month</th>
+                  <th className="py-1 pr-4 text-right font-medium">Income</th>
+                  <th className="py-1 pr-4 text-right font-medium">Spending</th>
+                  <th className="py-1 text-right font-medium">
+                    <Term name="Cash flow" />
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...months].reverse().map((x) => (
+                  <tr key={x.month} className="border-t border-zinc-100 tabular-nums dark:border-zinc-800">
+                    <td className="py-1 pr-4">{monthLabel(x.month)}</td>
+                    <td className="py-1 pr-4 text-right">{formatMoney(x.income)}</td>
+                    <td className="py-1 pr-4 text-right">{formatMoney(x.spending)}</td>
+                    <td className="py-1 text-right">{formatMoney(x.cashFlow)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+
+      <p className="text-xs text-zinc-500">
+        From bank and credit card <Term name="Account">Accounts</Term>. Transfers between your Accounts and credit card
+        payments are left out, since the card&apos;s own Transactions already count that spending. Re-categorise a
+        Transaction to change where it counts.
+      </p>
+    </>
+  );
+}

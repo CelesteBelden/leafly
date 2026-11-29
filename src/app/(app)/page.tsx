@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { connection } from "next/server";
-import { Suspense, type ReactNode } from "react";
+import { Suspense } from "react";
 import { Term } from "@/components/glossary/term";
+import { Tile } from "@/components/tile";
 import { formatMoney, formatMoneyTile, isLiability, summarizeBalances } from "@/server/balances";
 import { listConnections } from "@/server/connections";
 import { getDb } from "@/server/db";
@@ -14,16 +15,6 @@ export default function DashboardPage() {
       <Suspense fallback={<p className="text-zinc-500">Loading Accounts…</p>}>
         <Overview />
       </Suspense>
-    </div>
-  );
-}
-
-function Tile({ label, value, note }: { label: ReactNode; value: string; note?: string }) {
-  return (
-    <div className="flex flex-col gap-1 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
-      <span className="text-sm text-zinc-600 dark:text-zinc-400">{label}</span>
-      <span className="text-2xl font-semibold tabular-nums">{value}</span>
-      {note && <span className="text-xs text-zinc-500">{note}</span>}
     </div>
   );
 }
