@@ -7,6 +7,8 @@ import { PlaidEnvNotice } from "@/components/connections/plaid-env-notice";
 import { SyncButton } from "@/components/connections/sync-button";
 import { getDb } from "@/server/db";
 import { recentTransactions, transactionCounts } from "@/server/sync";
+import { listHoldings } from "@/server/sync/investments";
+import { HoldingsTable } from "@/components/connections/holdings-table";
 
 export default function ConnectionsPage() {
   return (
@@ -49,6 +51,11 @@ async function ConnectionList() {
   const list = await listConnections(db);
   const counts = await transactionCounts(db);
   const recent = new Map(await Promise.all(list.map(async (c) => [c.id, await recentTransactions(db, c.id)] as const)));
+  const held = new Map(
+    await Promise.all(
+      list.filter((c) => c.kind === "investment").map(async (c) => [c.id, await listHoldings(db, c.id)] as const),
+    ),
+  );
   return (
     <section className="flex flex-col gap-6">
       <PlaidEnvNotice />
@@ -91,6 +98,7 @@ async function ConnectionList() {
               </table>
             </div>
           )}
+          {held.has(c.id) && <HoldingsTable list={held.get(c.id)!} />}
           <div className="flex flex-col gap-2">
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
               {counts.get(c.id) ?? 0} Transactions ·{" "}

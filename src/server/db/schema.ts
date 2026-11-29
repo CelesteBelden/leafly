@@ -1,4 +1,16 @@
-import { bigint, boolean, date, index, jsonb, numeric, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  boolean,
+  date,
+  index,
+  jsonb,
+  numeric,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 /** App-wide key-value settings, such as the PIN hash or Sync cursors. */
 export const appSettings = pgTable("app_settings", {
@@ -26,7 +38,79 @@ export const connections = pgTable("connections", {
   /** Where the next /transactions/sync resumes. Saved in the same database transaction as the changes it covers. */
   transactionsCursor: text("transactions_cursor"),
   lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+  /** The newest date covered by the last successful investment Transactions fetch. */
+  investmentsSyncedThrough: date("investments_synced_through"),
 });
+
+/**
+ * A Security: a tradable instrument such as a share of a stock or a Fund. Keyed by Plaid's
+ * security_id. Workplace plans often hold Securities with no Ticker symbol or price.
+ */
+export const securities = pgTable("securities", {
+  id: text("id").primaryKey(),
+  name: text("name"),
+  tickerSymbol: text("ticker_symbol"),
+  /** Plaid's type: equity, etf, mutual fund, fixed income, cash, derivative, cryptocurrency, loan, other. */
+  type: text("type"),
+  subtype: text("subtype"),
+  isCashEquivalent: boolean("is_cash_equivalent"),
+  /** The previous trading day's closing price; null for Securities that aren't publicly traded. */
+  closePrice: numeric("close_price", { precision: 19, scale: 6 }),
+  closePriceAsOf: date("close_price_as_of"),
+  isoCurrencyCode: text("iso_currency_code"),
+  sector: text("sector"),
+  industry: text("industry"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * A Holding: the quantity of one Security in one Account, as of the last Sync. A Holding that
+ * disappears from Plaid's response (sold, say) gets `removedAt` instead of being deleted;
+ * the raw payloads keep every past snapshot (docs/adr/0006).
+ */
+export const holdings = pgTable(
+  "holdings",
+  {
+    accountId: text("account_id").notNull().references(() => accounts.id),
+    securityId: text("security_id").notNull().references(() => securities.id),
+    connectionId: uuid("connection_id").notNull().references(() => connections.id),
+    quantity: numeric("quantity", { precision: 24, scale: 8 }),
+    institutionPrice: numeric("institution_price", { precision: 19, scale: 6 }),
+    institutionPriceAsOf: date("institution_price_as_of"),
+    institutionValue: numeric("institution_value", { precision: 19, scale: 4 }),
+    costBasis: numeric("cost_basis", { precision: 19, scale: 4 }),
+    isoCurrencyCode: text("iso_currency_code"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.securityId] }), index("holdings_connection_idx").on(t.connectionId)],
+);
+
+/** A buy, sell, dividend, fee or transfer in an investment Account. Keyed by Plaid's id. */
+export const investmentTransactions = pgTable(
+  "investment_transactions",
+  {
+    id: text("id").primaryKey(),
+    connectionId: uuid("connection_id").notNull().references(() => connections.id),
+    accountId: text("account_id").notNull().references(() => accounts.id),
+    securityId: text("security_id").references(() => securities.id),
+    date: date("date").notNull(),
+    name: text("name"),
+    quantity: numeric("quantity", { precision: 24, scale: 8 }),
+    /** Plaid's sign: positive is cash leaving the Account (a buy), negative is cash arriving (a sale or dividend). */
+    amount: numeric("amount", { precision: 19, scale: 4 }),
+    price: numeric("price", { precision: 19, scale: 6 }),
+    fees: numeric("fees", { precision: 19, scale: 4 }),
+    type: text("type"),
+    subtype: text("subtype"),
+    /** Set on a Transaction that cancels another one. */
+    cancelTransactionId: text("cancel_transaction_id"),
+    isoCurrencyCode: text("iso_currency_code"),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("investment_transactions_account_date_idx").on(t.accountId, t.date)],
+);
 
 /** An Account at an Institution, with its latest Balances. Keyed by Plaid's account_id. */
 export const accounts = pgTable(

@@ -61,11 +61,21 @@ export async function completeLinkAction(
 
 function describeSync(r: ConnectionSyncResult): string {
   if (!r.ok) return `Sync failed: ${r.error}`;
-  if (r.historyStatus === "NO_TRANSACTIONS") return "It has no Transactions to sync.";
-  const changes = `${r.added} new, ${r.modified} updated, ${r.removed} removed`;
-  return r.historyStatus === "HISTORICAL_UPDATE_COMPLETE"
-    ? `${changes}.`
-    : `${changes}. Plaid is still gathering older history; Sync again in a minute.`;
+  const parts: string[] = [];
+  if (r.historyStatus !== "NO_TRANSACTIONS") {
+    const changes = `Transactions: ${r.added} new, ${r.modified} updated, ${r.removed} removed.`;
+    parts.push(
+      r.historyStatus === "HISTORICAL_UPDATE_COMPLETE"
+        ? changes
+        : `${changes} Plaid is still gathering older history; Sync again in a minute.`,
+    );
+  }
+  if (r.investments?.status === "ok") {
+    parts.push(`${r.investments.holdings} Holdings, ${r.investments.investmentTransactions} investment Transactions.`);
+  } else if (r.investments?.status === "preparing") {
+    parts.push("Plaid is still preparing the investment data; Sync again in a minute.");
+  }
+  return parts.length > 0 ? parts.join(" ") : "Nothing to sync.";
 }
 
 export type SyncNowState = { status: "idle" } | { status: "done"; ok: boolean; message: string };
