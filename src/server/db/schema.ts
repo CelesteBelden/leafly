@@ -355,3 +355,56 @@ export const fundFacts = pgTable("fund_facts", {
   /** Set when the owner confirms; only confirmed allocations split a Fund. */
   confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
 });
+
+/**
+ * A Proposal: trades Claude drafted, checked and priced by app code (docs/adr/0002). Claude
+ * only proposes; whether it's Actionable is decided in code and stored with the checks.
+ */
+export const proposals = pgTable("proposals", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  plaidEnv: text("plaid_env").notNull(),
+  /** "portfolio" for Rebalance whole portfolio, else the Asset class it was generated for. */
+  scope: text("scope").notNull(),
+  /** "actionable" or "educational". */
+  kind: text("kind").notNull(),
+  /** "proposed", "approved", "filled", "rejected" or "unmatched"; expiry is worked out from expiresAt. */
+  status: text("status").notNull().default("proposed"),
+  /** Claude's reasoning, as Markdown. */
+  summary: text("summary").notNull(),
+  /** The IPS passages Claude cites, quoted. */
+  ipsCitations: jsonb("ips_citations").notNull(),
+  /** The code checks: [{ ok, message }]. */
+  checks: jsonb("checks").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+});
+
+/** One trade in a Proposal, priced from a fresh quote recorded with it. */
+export const proposalTrades = pgTable("proposal_trades", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  proposalId: bigint("proposal_id", { mode: "number" }).notNull().references(() => proposals.id),
+  accountId: text("account_id").notNull().references(() => accounts.id),
+  /** Set when Leafly knows the Security (it's held somewhere). */
+  securityId: text("security_id").references(() => securities.id),
+  tickerSymbol: text("ticker_symbol").notNull(),
+  name: text("name"),
+  /** "stock", "etf", "mutual fund", "bond", "option", "crypto" or "other". */
+  securityType: text("security_type").notNull(),
+  /** "buy" or "sell". */
+  action: text("action").notNull(),
+  quantity: numeric("quantity", { precision: 24, scale: 8 }).notNull(),
+  /** "limit" for stocks and ETFs; "end-of-day" for mutual funds. */
+  orderType: text("order_type").notNull(),
+  limitPrice: numeric("limit_price", { precision: 19, scale: 4 }),
+  quotePrice: numeric("quote_price", { precision: 19, scale: 6 }),
+  /** "finnhub" or "close", as quotes/index.ts's Quote. */
+  quoteSource: text("quote_source"),
+  quoteTakenAt: timestamp("quote_taken_at", { withTimezone: true }),
+  quoteAsOf: date("quote_as_of"),
+  estimatedValue: numeric("estimated_value", { precision: 19, scale: 4 }),
+  /** Claude's one-line reason for this trade. */
+  reason: text("reason").notNull(),
+  /** Why this trade can't be approved, if it can't. */
+  problem: text("problem"),
+});
