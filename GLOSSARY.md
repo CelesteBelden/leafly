@@ -156,7 +156,7 @@ Claude's suggestion of one or more trades, with reasoning that cites the IPS. A 
 _Avoid_: recommendation, trade, order
 
 **Actionable proposal**:
-A Proposal that fits the IPS and contains only stocks, ETFs, or mutual funds as Limit orders, so it can receive an Approval.
+A Proposal that fits the IPS and contains only stocks or ETFs as Limit orders, or mutual funds at their end-of-day price, so it can receive an Approval.
 
 **Educational proposal**:
 A Proposal involving anything else, such as options, margin, short selling, or crypto. It is shown for learning only and cannot receive an Approval.
