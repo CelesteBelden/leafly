@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
+import { AiPanel } from "@/components/ai/ai-panel";
 import { SyncOnOpen } from "@/components/connections/sync-on-open";
 import { getDb } from "@/server/db";
 import { isPinSet } from "@/server/pin";
@@ -26,5 +27,10 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
 async function RequirePin({ children }: { children: ReactNode }) {
   await connection();
   if (!(await isPinSet(await getDb()))) redirect("/setup");
-  return children;
+  return (
+    <>
+      {children}
+      <AiPanel />
+    </>
+  );
 }

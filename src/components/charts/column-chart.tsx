@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { axisMoney, niceScale } from "./scale";
 
 export type Column = {
@@ -11,7 +11,8 @@ export type Column = {
   /** In the tooltip and accessible name, such as "November 2026". */
   long: string;
   value: number;
-  href: string;
+  /** Makes the column a link, such as to that month's Transactions. */
+  href?: string;
 };
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -67,10 +68,9 @@ export function ColumnChart({
               const height = Math.abs(pct(c.value) - pct(0));
               const negative = c.value < 0;
               return (
-                <Link
+                <ColumnLink
                   key={c.key}
                   href={c.href}
-                  scroll={false}
                   aria-label={`${c.long}: ${series} ${money(c.value)}`}
                   aria-current={c.key === selected ? "date" : undefined}
                   onMouseEnter={() => setActive(i)}
@@ -84,7 +84,7 @@ export function ColumnChart({
                     }`}
                     style={{ top: `${top}%`, height: `${height}%`, width: "min(24px, calc(100% - 2px))" }}
                   />
-                </Link>
+                </ColumnLink>
               );
             })}
           </div>
@@ -123,4 +123,9 @@ export function ColumnChart({
       </div>
     </div>
   );
+}
+
+/** A link when the column has somewhere to go, else a focusable span so its tooltip still shows. */
+function ColumnLink({ href, ...props }: Omit<ComponentProps<"span">, "ref"> & { href?: string }) {
+  return href ? <Link href={href} scroll={false} {...props} /> : <span tabIndex={0} role="img" {...props} />;
 }

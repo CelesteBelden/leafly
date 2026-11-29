@@ -19,11 +19,14 @@
     "@electric-sql/pglite": "^0.6.1",
     "@modelcontextprotocol/sdk": "1.32.2",
     "drizzle-orm": "^0.45.4",
+    "mermaid": "12.3.0",
     "next": "16.4.6",
     "plaid": "^52.0.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "react-markdown": "10.1.0",
     "react-plaid-link": "^5.0.0",
+    "remark-gfm": "4.0.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
