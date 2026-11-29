@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vit
 import { PlaidError } from "plaid";
 import { eq } from "drizzle-orm";
 import { openDb, type Db } from "../db";
-import { accounts, connections, netWorthSnapshots, notifications, plaidPayloads, transactions } from "../db/schema";
+import { accounts, connections, netWorthSnapshots, notifications, plaidPayloads, transactions, unusualCharges } from "../db/schema";
 import { dailyNetWorth } from "../net-worth";
 import { accessTokenSecret, type Deps } from "../connections";
 import type { Plaid } from "../plaid/client";
@@ -69,6 +69,7 @@ beforeAll(async () => ({ db, close } = await openDb()));
 afterAll(() => close());
 beforeEach(async () => {
   await db.delete(netWorthSnapshots);
+  await db.delete(unusualCharges);
   await db.delete(notifications);
   await db.delete(plaidPayloads);
   await db.delete(transactions);

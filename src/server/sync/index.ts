@@ -9,6 +9,7 @@ import {
 } from "../connections";
 import { categorizeAll } from "../categories";
 import { recordSnapshot } from "../net-worth";
+import { flagUnusual } from "../unusual";
 import { connections, plaidPayloads, transactions } from "../db/schema";
 import type { Db } from "../db";
 import type { Plaid } from "../plaid/client";
@@ -60,6 +61,11 @@ export function syncAll(deps: Deps): Promise<ConnectionSyncResult[]> {
     await recategorize(deps.db);
     // Net worth over time. A failed Connection keeps its last known Balances, the best there is.
     await recordSnapshot(deps.db, envOf(deps), deps.now?.() ?? new Date());
+    try {
+      await flagUnusual(deps);
+    } catch (e) {
+      console.error("Unusual charges weren't checked:", e instanceof Error ? e.message : e);
+    }
     return results;
   });
 }

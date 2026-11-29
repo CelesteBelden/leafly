@@ -71,6 +71,13 @@
       "when": 1795938268358,
       "tag": "0009_odd_lizard",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795938582971,
+      "tag": "0010_chunky_whizzer",
+      "breakpoints": true
     }
   ]
 }
