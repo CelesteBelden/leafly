@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
+import { registerPageTerm } from "./page-terms";
 
 type Props = {
   term: string;
@@ -17,6 +18,8 @@ type Props = {
 export function TermTooltip({ term, definition, lessonHref, children }: Props) {
   const [open, setOpen] = useState(false);
   const id = useId();
+  // So its Concept card can show the first time the owner meets it.
+  useEffect(() => registerPageTerm({ term, definition, lessonHref }), [term, definition, lessonHref]);
   return (
     <span
       className="relative inline"

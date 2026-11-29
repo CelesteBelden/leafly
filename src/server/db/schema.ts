@@ -295,3 +295,10 @@ export const lessons = pgTable(
   },
   (t) => [index("lessons_env_term_idx").on(t.plaidEnv, t.term, t.createdAt)],
 );
+
+/** Glossary terms whose Concept card the owner has seen; each card shows only once. */
+export const conceptCardsSeen = pgTable("concept_cards_seen", {
+  /** The GLOSSARY.md term, spelled as there. */
+  term: text("term").primaryKey(),
+  seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
+});
