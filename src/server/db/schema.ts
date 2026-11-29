@@ -251,3 +251,29 @@ export const recurringDecisions = pgTable(
   },
   (t) => [primaryKey({ columns: [t.plaidEnv, t.merchantKey] })],
 );
+
+/** A Transaction flagged as an Unusual charge. Flagged once, so the owner is notified once. */
+export const unusualCharges = pgTable("unusual_charges", {
+  transactionId: text("transaction_id").primaryKey().references(() => transactions.id),
+  plaidEnv: text("plaid_env").notNull(),
+  /** The merchant had never been charged before. */
+  unfamiliar: boolean("unfamiliar").notNull(),
+  /** Above the owner's threshold when flagged. */
+  overThreshold: boolean("over_threshold").notNull(),
+  flaggedAt: timestamp("flagged_at", { withTimezone: true }).notNull().defaultNow(),
+  /** When the owner marked it as expected. */
+  expectedAt: timestamp("expected_at", { withTimezone: true }),
+});
+
+/** Merchants the owner expects, with the largest amount that's still not unusual for them. */
+export const expectedMerchants = pgTable(
+  "expected_merchants",
+  {
+    plaidEnv: text("plaid_env").notNull(),
+    /** As recurring.ts's merchantKey() makes it. */
+    merchantKey: text("merchant_key").notNull(),
+    upTo: numeric("up_to", { precision: 19, scale: 4 }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.plaidEnv, t.merchantKey] })],
+);

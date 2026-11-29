@@ -10,6 +10,8 @@ import { listConnections } from "@/server/connections";
 import { getDb } from "@/server/db";
 import { dailyNetWorth, type NetWorthPoint } from "@/server/net-worth";
 import { plaidEnv, PlaidConfigError } from "@/server/plaid/client";
+import { listUnusual } from "@/server/unusual";
+import { markExpectedAction } from "./unusual-actions";
 
 export default function DashboardPage() {
   return (
@@ -19,6 +21,44 @@ export default function DashboardPage() {
         <Overview />
       </Suspense>
     </div>
+  );
+}
+
+function UnusualCharges({ list }: { list: Awaited<ReturnType<typeof listUnusual>> }) {
+  if (list.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-2 rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/40">
+      <h2 className="text-lg font-semibold">
+        <span aria-hidden>⚠ </span>
+        {list.length} <Term name="Unusual charge">{list.length === 1 ? "Unusual charge" : "Unusual charges"}</Term> to review
+      </h2>
+      <ul className="flex flex-col divide-y divide-amber-200 text-sm dark:divide-amber-900">
+        {list.map((u) => (
+          <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <span>
+              <span className="font-medium">{u.merchantName ?? u.name}</span>{" "}
+              <span className="tabular-nums">{formatMoney(u.amount)}</span>
+              <span className="block text-xs text-zinc-600 dark:text-zinc-400">
+                {longDay(u.date)} · {u.accountName} ·{" "}
+                {[u.unfamiliar && "a merchant you haven't paid before", u.overThreshold && "above your threshold"].filter(Boolean).join(" and ")}
+              </span>
+            </span>
+            <form action={markExpectedAction}>
+              <input type="hidden" name="id" value={u.id} />
+              <button
+                type="submit"
+                className="rounded border border-zinc-300 bg-white px-2 py-0.5 text-xs hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800"
+              >
+                Mark as expected
+              </button>
+            </form>
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-zinc-600 dark:text-zinc-400">
+        Marking one expected stops similar charges from that merchant being flagged. Not yours? Contact your bank.
+      </p>
+    </section>
   );
 }
 
@@ -106,6 +146,8 @@ async function Overview() {
   const s = summarizeBalances(list.flatMap((c) => c.accounts));
   return (
     <>
+      <UnusualCharges list={await listUnusual(db, env)} />
+
       <section aria-label="Totals" className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Tile label={<Term name="Net worth" />} value={formatMoneyTile(s.netWorth)} note="Assets minus what you owe" />
         <Tile label="Cash" value={formatMoneyTile(s.cash)} note="Checking and savings" />

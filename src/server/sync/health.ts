@@ -83,7 +83,8 @@ export async function checkConsentExpiry(deps: Deps, connectionId: string): Prom
   );
 }
 
-async function send(deps: Deps, kind: string, connectionId: string, title: string, body: string) {
+/** Records a notification and shows it to the owner. */
+export async function send(deps: Deps, kind: string, connectionId: string | null, title: string, body: string) {
   await deps.db.insert(notifications).values({ kind, title, body, connectionId });
   await (deps.notifier ?? new SilentNotifier()).notify(title, body);
 }
