@@ -302,3 +302,14 @@ export const conceptCardsSeen = pgTable("concept_cards_seen", {
   term: text("term").primaryKey(),
   seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** A finished Knowledge check: how many of a Lesson's questions the owner got right first time. */
+export const knowledgeChecks = pgTable("knowledge_checks", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  lessonId: bigint("lesson_id", { mode: "number" }).notNull().references(() => lessons.id),
+  /** The Lesson's GLOSSARY.md term, kept here so Levels need no join. */
+  term: text("term").notNull(),
+  correct: integer("correct").notNull(),
+  total: integer("total").notNull(),
+  takenAt: timestamp("taken_at", { withTimezone: true }).notNull().defaultNow(),
+});

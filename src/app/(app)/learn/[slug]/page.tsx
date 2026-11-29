@@ -57,7 +57,7 @@ async function LessonView({ params }: { params: Promise<{ slug: string }> }) {
             <Reply text={stored.lesson.yourNumbers} done />
           </Part>
           <Part title="Knowledge check">
-            <KnowledgeCheck questions={stored.lesson.knowledgeCheck} />
+            <KnowledgeCheck lessonId={stored.id} topic={entry.section} questions={stored.lesson.knowledgeCheck} />
           </Part>
           <footer className="flex flex-col gap-2 border-t border-zinc-200 pt-4 text-sm text-zinc-500 dark:border-zinc-800">
             <p>Written by Claude on {stored.createdAt.toLocaleDateString("en-US", { dateStyle: "long" })}, with your numbers from that day.</p>
