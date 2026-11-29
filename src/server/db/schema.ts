@@ -405,6 +405,8 @@ export const proposalTrades = pgTable("proposal_trades", {
   estimatedValue: numeric("estimated_value", { precision: 19, scale: 4 }),
   /** Claude's one-line reason for this trade. */
   reason: text("reason").notNull(),
+  /** The Fill that Reconciliation matched to this trade's Order ticket. */
+  fillTransactionId: text("fill_transaction_id").references(() => investmentTransactions.id),
   /** Why this trade can't be approved, if it can't. */
   problem: text("problem"),
 });

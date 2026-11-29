@@ -64,8 +64,15 @@ async function ProposalView({ params }: { params: Promise<{ id: string }> }) {
           </h2>
           <p className="max-w-2xl text-sm text-zinc-600 dark:text-zinc-400">
             Approved {p.decidedAt && when(p.decidedAt)}. Place each Order at Fidelity exactly as below; Leafly matches it to the Fill in a
-            later Sync.
+            later Sync (<Term name="Reconciliation" />).
           </p>
+          {status === "unmatched" && (
+            <p role="status" className="max-w-2xl text-sm font-medium text-amber-700 dark:text-amber-400">
+              <span aria-hidden>⚠ </span>
+              <Term name="Unmatched approval" />: no Fill has shown up within 3 trading days of the Approval. Check the Order at Fidelity. If
+              it filled, the next Sync matches it.
+            </p>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             {p.trades.map((t) => (
               <div key={t.id} className="flex flex-col gap-2 rounded-lg border border-zinc-200 p-4 text-sm dark:border-zinc-800">
@@ -99,6 +106,21 @@ async function ProposalView({ params }: { params: Promise<{ id: string }> }) {
                 >
                   Place it at {fidelityLink(t.accountSubtype, t.securityType).includes("nb.fidelity") ? "Fidelity NetBenefits" : "Fidelity"}
                 </a>
+                <p className="text-xs">
+                  {t.fillDate ? (
+                    <span className="text-emerald-700 dark:text-emerald-400">
+                      <span aria-hidden>✓ </span>
+                      <Term name="Fill">Filled</Term> on {t.fillDate}
+                      {t.fillPrice && ` at ${formatMoney(t.fillPrice)}`}
+                    </span>
+                  ) : status === "unmatched" ? (
+                    <span className="font-medium text-amber-700 dark:text-amber-400">
+                      <span aria-hidden>⚠ </span>No Fill found yet
+                    </span>
+                  ) : (
+                    <span className="text-zinc-500">Waiting for the Fill to show up in a Sync</span>
+                  )}
+                </p>
               </div>
             ))}
           </div>

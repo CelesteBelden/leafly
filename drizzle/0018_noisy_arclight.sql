@@ -1,0 +1,2 @@
+ALTER TABLE "proposal_trades" ADD COLUMN "fill_transaction_id" text;--> statement-breakpoint
+ALTER TABLE "proposal_trades" ADD CONSTRAINT "proposal_trades_fill_transaction_id_investment_transactions_id_fk" FOREIGN KEY ("fill_transaction_id") REFERENCES "public"."investment_transactions"("id") ON DELETE no action ON UPDATE no action;

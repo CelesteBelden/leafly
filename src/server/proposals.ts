@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { AiRunner } from "./ai-runner";
 import { ASSET_CLASSES, type Allocation, type AssetClass } from "./asset-classes";
 import type { Db } from "./db";
-import { accounts, connections, holdings, proposals, proposalTrades, securities } from "./db/schema";
+import { accounts, connections, holdings, investmentTransactions, proposals, proposalTrades, securities } from "./db/schema";
 import { confirmedAllocations, listFunds } from "./fund-facts";
 import { drift, type Ips } from "./ips";
 import type { Notifier } from "./notifier";
@@ -340,12 +340,13 @@ export async function getProposal(db: Db, env: string, id: number) {
   const [p] = await db.select().from(proposals).where(and(eq(proposals.id, id), eq(proposals.plaidEnv, env)));
   if (!p) return null;
   const trades = await db
-    .select({ trade: proposalTrades, account: accounts.name, accountSubtype: accounts.subtype })
+    .select({ trade: proposalTrades, account: accounts.name, accountSubtype: accounts.subtype, fillDate: investmentTransactions.date, fillPrice: investmentTransactions.price })
     .from(proposalTrades)
     .innerJoin(accounts, eq(accounts.id, proposalTrades.accountId))
+    .leftJoin(investmentTransactions, eq(investmentTransactions.id, proposalTrades.fillTransactionId))
     .where(eq(proposalTrades.proposalId, id))
     .orderBy(proposalTrades.id);
-  return { ...p, trades: trades.map((t) => ({ ...t.trade, account: t.account, accountSubtype: t.accountSubtype })) };
+  return { ...p, trades: trades.map((t) => ({ ...t.trade, account: t.account, accountSubtype: t.accountSubtype, fillDate: t.fillDate, fillPrice: t.fillPrice })) };
 }
 
 /**

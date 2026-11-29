@@ -127,6 +127,13 @@
       "when": 1795987450451,
       "tag": "0017_sloppy_marrow",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795988289061,
+      "tag": "0018_noisy_arclight",
+      "breakpoints": true
     }
   ]
 }
