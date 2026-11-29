@@ -1,0 +1,1 @@
+ALTER TABLE "fund_facts" ADD COLUMN "broad_index" boolean;

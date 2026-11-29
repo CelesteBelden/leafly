@@ -46,9 +46,9 @@ test("a web run looks Funds up from public facts only; nothing counts until conf
         text: "",
         data: {
           funds: [
-            { id: 1, allocation: pct(99.5, 0, 0.5), expenseRatio: 0.03, asOf: "2026-09-30", sources: ["https://investor.vanguard.com/vti", "javascript:alert(1)"], note: "A US total-market index Fund." },
-            { id: 2, allocation: null, expenseRatio: null, asOf: null, sources: [], note: "Couldn't identify this workplace Fund." },
-            { id: 9, allocation: pct(100), expenseRatio: 0, asOf: null, sources: [], note: "No such Fund." },
+            { id: 1, allocation: pct(99.5, 0, 0.5), expenseRatio: 0.03, broadIndex: true, asOf: "2026-09-30", sources: ["https://investor.vanguard.com/vti", "javascript:alert(1)"], note: "A US total-market index Fund." },
+            { id: 2, allocation: null, expenseRatio: null, broadIndex: false, asOf: null, sources: [], note: "Couldn't identify this workplace Fund." },
+            { id: 9, allocation: pct(100), expenseRatio: 0, broadIndex: false, asOf: null, sources: [], note: "No such Fund." },
           ],
         },
       };
@@ -62,7 +62,7 @@ test("a web run looks Funds up from public facts only; nothing counts until conf
 
   const funds = await listFunds(db, "sandbox");
   expect(funds.map((f) => f.securityId)).toEqual(["vti", "plan"]);
-  expect(funds[0].facts).toMatchObject({ allocation: { Stocks: 0.995, Cash: 0.005 }, expenseRatio: "0.0300", sources: ["https://investor.vanguard.com/vti"], confirmedAt: null });
+  expect(funds[0].facts).toMatchObject({ allocation: { Stocks: 0.995, Cash: 0.005 }, expenseRatio: "0.0300", broadIndex: true, sources: ["https://investor.vanguard.com/vti"], confirmedAt: null });
   expect(await confirmedAllocations(db)).toEqual(new Map());
 
   await confirmFundFacts(db, "vti");

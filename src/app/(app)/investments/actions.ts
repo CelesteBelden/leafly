@@ -44,7 +44,7 @@ export async function saveFundAction(_prev: FundFormState, formData: FormData): 
   };
   const percents = Object.fromEntries(ASSET_CLASSES.map((c) => [c, num(`pct-${assetClassSlug(c)}`) ?? 0]));
   try {
-    await saveFundFacts(await getDb(), String(formData.get("securityId") ?? ""), percents, num("expenseRatio"));
+    await saveFundFacts(await getDb(), String(formData.get("securityId") ?? ""), percents, num("expenseRatio"), formData.get("broadIndex") === "1");
     refresh();
     return { status: "ok", message: "Saved and confirmed." };
   } catch (e) {

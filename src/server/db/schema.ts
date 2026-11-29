@@ -341,6 +341,8 @@ export const fundFacts = pgTable("fund_facts", {
   allocation: jsonb("allocation"),
   /** The yearly fee as a percentage, such as 0.03 for 0.03%. */
   expenseRatio: numeric("expense_ratio", { precision: 8, scale: 4 }),
+  /** Tracks a broad market index, which the IPS may exempt from its single-Security limit. */
+  broadIndex: boolean("broad_index"),
   /** Where Claude found the figures. */
   sources: jsonb("sources").notNull().default([]),
   /** The date the source gives for its figures, as it gives it. */

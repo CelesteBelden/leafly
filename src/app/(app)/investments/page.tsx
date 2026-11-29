@@ -6,7 +6,8 @@ import { Term } from "@/components/glossary/term";
 import { Tile } from "@/components/tile";
 import { formatMoney, formatMoneyTile } from "@/server/balances";
 import { getDb } from "@/server/db";
-import { confirmedAllocations } from "@/server/fund-facts";
+import { concentration, fundCosts } from "@/server/costs";
+import { confirmedAllocations, listFunds } from "@/server/fund-facts";
 import { drift, IpsError, loadIps } from "@/server/ips";
 import { plaidEnv, PlaidConfigError } from "@/server/plaid/client";
 import { ASSET_CLASSES, assetClassSlug, loadPortfolio, type Portfolio, type Slice } from "@/server/portfolio";
@@ -69,6 +70,8 @@ async function Investments({ searchParams }: { searchParams: PageProps<"/investm
       </p>
 
       <DriftSection p={p} />
+      <ConcentrationSection p={p} env={env} />
+      <CostsSection p={p} env={env} />
 
       <nav aria-label="Asset class views" className="flex flex-wrap gap-2 text-sm">
         <ViewLink href="/investments" current={!selected}>
@@ -197,6 +200,147 @@ async function DriftSection({ p }: { p: Portfolio }) {
           <Reply text={ips.text} done />
         </div>
       </details>
+    </section>
+  );
+}
+
+/** The IPS, or null when it's missing or malformed (the Drift section explains which). */
+const ipsOrNull = () =>
+  loadIps().catch((e) => {
+    if (e instanceof IpsError) return null;
+    throw e;
+  });
+
+const ratio = (f: number) => `${Math.round(f * 10000) / 100}%`;
+const Warn = ({ children }: { children: ReactNode }) => (
+  <span className="font-medium text-amber-700 dark:text-amber-400">
+    <span aria-hidden>⚠ </span>
+    {children}
+  </span>
+);
+
+/** Securities, sectors and Asset classes above the IPS's limits. */
+async function ConcentrationSection({ p, env }: { p: Portfolio; env: string }) {
+  const [funds, ips] = await Promise.all([listFunds(await getDb(), env), ipsOrNull()]);
+  const broad = new Set(funds.filter((f) => f.facts?.confirmedAt && f.facts.broadIndex).map((f) => f.securityId));
+  const c = concentration(p, ips ? drift(p, ips.targets) : [], ips?.limits ?? null, broad);
+  const limits = ips?.limits;
+  const name = (s: { ticker: string | null; name: string | null }) => [s.ticker, s.name].filter(Boolean).join(" ");
+  const flags = [
+    ...c.securities.filter((s) => s.overLimit).map((s) => `${name(s)} is ${pct(s.share, 1)} of the Portfolio, above your ${ratio(limits!.maxSecurity!)} limit for a single Security.`),
+    ...c.sectors.filter((s) => s.overLimit).map((s) => `The ${s.sector} sector is ${pct(s.share, 1)} of the Portfolio, above your ${ratio(limits!.maxSector!)} limit for a sector.`),
+    ...c.assetClasses.map((a) => `${a.assetClass} is ${pct(a.share, 1)} of the split Portfolio, above its ${ratio(a.ceiling)} ceiling (Target plus allowed drift).`),
+  ];
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-xl font-semibold">
+        <Term name="Concentration risk" />
+      </h2>
+      {!limits?.maxSecurity && !limits?.maxSector && (
+        <p className="max-w-2xl text-sm text-zinc-600 dark:text-zinc-400">
+          Add a Limits table to your <Term name="Investment Policy Statement (IPS)">IPS</Term> (see the example) to flag a single Security
+          or sector that grows too large.
+        </p>
+      )}
+      {flags.length > 0 ? (
+        <ul className="flex flex-col gap-1 text-sm">
+          {flags.map((f) => (
+            <li key={f}>
+              <Warn>{f}</Warn>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        limits && <p className="text-sm text-zinc-600 dark:text-zinc-400">Nothing is above your limits.</p>
+      )}
+      <div className="grid gap-6 sm:grid-cols-2">
+        <table className="text-left text-sm">
+          <caption className="pb-1 text-left text-zinc-500">Largest Securities</caption>
+          <tbody className="tabular-nums">
+            {c.securities.slice(0, 5).map((s) => (
+              <tr key={s.securityId} className="border-t border-zinc-100 dark:border-zinc-800">
+                <td className="py-1.5 pr-3">
+                  {s.ticker && <span className="mr-2 font-mono font-medium">{s.ticker}</span>}
+                  <span className="text-zinc-600 dark:text-zinc-400">{s.name}</span>
+                  {s.exempt && <span className="block text-xs text-zinc-500">{s.exempt}, so exempt from the single-Security limit</span>}
+                </td>
+                <td className="py-1.5 text-right">{pct(s.share, 1)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {c.sectors.length > 0 && (
+          <table className="self-start text-left text-sm">
+            <caption className="pb-1 text-left text-zinc-500">Sectors of individual Securities</caption>
+            <tbody className="tabular-nums">
+              {c.sectors.map((s) => (
+                <tr key={s.sector} className="border-t border-zinc-100 dark:border-zinc-800">
+                  <td className="py-1.5 pr-3">{s.sector}</td>
+                  <td className="py-1.5 text-right">{pct(s.share, 1)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Each Fund's Expense ratio and yearly cost, and the Portfolio's weighted Expense ratio. */
+async function CostsSection({ p, env }: { p: Portfolio; env: string }) {
+  const [funds, ips] = await Promise.all([listFunds(await getDb(), env), ipsOrNull()]);
+  if (funds.length === 0) return null;
+  const c = fundCosts(funds, p.total, ips?.limits ?? null);
+  const max = ips?.limits.maxExpenseRatio;
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-xl font-semibold">
+        <Term name="Expense ratio">Expense ratios</Term>
+      </h2>
+      <p className="max-w-2xl text-sm text-zinc-600 dark:text-zinc-400">
+        Your Funds cost about {formatMoney(c.yearlyCost)} a year: a weighted Expense ratio of {ratio(c.weighted)} across the whole Portfolio.
+        {c.unknown > 0 && (
+          <>
+            {" "}
+            {c.unknown} Fund{c.unknown === 1 ? " has" : "s have"} no confirmed Expense ratio yet and{" "}
+            {c.unknown === 1 ? "isn't" : "aren't"} counted:{" "}
+            <Link href="/investments/funds" className="text-emerald-700 underline dark:text-emerald-400">
+              confirm them
+            </Link>
+            .
+          </>
+        )}
+      </p>
+      <div className="overflow-x-auto">
+        <table className="w-full max-w-2xl min-w-md text-left text-sm">
+          <thead className="text-zinc-500">
+            <tr>
+              <th className="py-1 pr-4 font-medium">
+                <Term name="Fund" />
+              </th>
+              <th className="py-1 pr-4 text-right font-medium">Expense ratio</th>
+              <th className="py-1 pr-4 text-right font-medium">Yearly cost</th>
+              <th className="py-1 font-medium">
+                <span className="sr-only">Within your limit?</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody className="tabular-nums">
+            {c.funds.map((f) => (
+              <tr key={f.securityId} className="border-t border-zinc-100 dark:border-zinc-800">
+                <td className="py-2 pr-4">
+                  {f.ticker && <span className="mr-2 font-mono font-medium">{f.ticker}</span>}
+                  <span className="text-zinc-600 dark:text-zinc-400">{f.name}</span>
+                </td>
+                <td className="py-2 pr-4 text-right">{f.expenseRatio === null ? "—" : ratio(f.expenseRatio)}</td>
+                <td className="py-2 pr-4 text-right">{f.yearlyCost === null ? "—" : formatMoney(f.yearlyCost)}</td>
+                <td className="py-2 text-xs">{f.overLimit && max != null && <Warn>Above your {ratio(max)} limit</Warn>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
