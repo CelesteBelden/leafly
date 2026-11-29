@@ -330,3 +330,26 @@ export const ruleSuggestions = pgTable("rule_suggestions", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   decidedAt: timestamp("decided_at", { withTimezone: true }),
 });
+
+/**
+ * A Fund's Look-through allocation and Expense ratio (docs/adr/0008): suggested by Claude from
+ * public sources, or entered by the owner, and counted only once the owner confirms it.
+ */
+export const fundFacts = pgTable("fund_facts", {
+  securityId: text("security_id").primaryKey().references(() => securities.id),
+  /** Fractions per Asset class that add up to 1, as portfolio.ts's Allocation. Null when not found. */
+  allocation: jsonb("allocation"),
+  /** The yearly fee as a percentage, such as 0.03 for 0.03%. */
+  expenseRatio: numeric("expense_ratio", { precision: 8, scale: 4 }),
+  /** Where Claude found the figures. */
+  sources: jsonb("sources").notNull().default([]),
+  /** The date the source gives for its figures, as it gives it. */
+  asOf: text("as_of"),
+  /** Claude's note, such as what it couldn't find. */
+  note: text("note"),
+  /** "claude" or "owner": who supplied the current figures. */
+  source: text("source").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Set when the owner confirms; only confirmed allocations split a Fund. */
+  confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+});
