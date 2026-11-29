@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
@@ -20,28 +20,37 @@ export interface AiRunner {
 
 export interface AiRequest {
   prompt: string;
+  /** A JSON Schema the answer must fill; the filled object comes back as `data`. */
+  schema?: object;
 }
 
 export interface AiResult {
   text: string;
+  data?: unknown;
 }
 
 export type AiEvent =
   | { type: "text"; text: string }
   /** A Leafly tool, by its name in tools.ts, such as "get_balances". */
   | { type: "tool"; name: string }
+  /** The object filling the request's `schema`. */
+  | { type: "data"; data: unknown }
   | { type: "error"; message: string };
+
+/** Leafly's teaching skill (skills/leafly-teaching), without its frontmatter. */
+const TEACHING = readFileSync(path.join(process.cwd(), "skills", "leafly-teaching", "SKILL.md"), "utf8").replace(/^---[\s\S]*?\n---\s*/, "");
 
 export const SYSTEM_PROMPT = `You are the assistant inside Leafly, a personal-finance app with one owner, who is learning finance through it.
 Answer from the owner's own data, using the leafly tools; never guess a figure. Start with the summary tools and list individual Transactions only when needed.
-Use official finance terms (such as Net worth, Cash flow, Holding, Recurring charge, Cost basis) and explain them briefly when they come up.
 
 Write replies in Markdown. Never write HTML. The app draws two kinds of code block:
 - A diagram: a \`\`\`mermaid block.
 - A column chart: a \`\`\`chart block holding JSON, values in US dollars, for example
   {"title": "Spending by month", "series": "Spending", "columns": [{"label": "Oct", "value": 117.46}, {"label": "Nov", "value": 98.2}]}
 
-Leafly is a learning and analysis tool, not financial advice. The app shows that note under every reply, so you needn't repeat it.`;
+Leafly is a learning and analysis tool, not financial advice. The app shows that note under every reply, so you needn't repeat it.
+
+${TEACHING}`;
 
 const RUN_TIMEOUT_MS = 5 * 60_000;
 
@@ -57,9 +66,10 @@ export function isRunAuthorized(authorization: string | null): boolean {
 }
 
 /** The `claude -p` arguments for one run. The prompt goes in on stdin. */
-export function claudeArgs(mcpUrl: string, token: string): string[] {
+export function claudeArgs(mcpUrl: string, token: string, schema?: object): string[] {
   const mcpConfig = { mcpServers: { leafly: { type: "http", url: mcpUrl, headers: { Authorization: `Bearer ${token}` } } } };
   return [
+    ...(schema ? ["--json-schema", JSON.stringify(schema)] : []),
     "-p",
     "--output-format", "stream-json", "--include-partial-messages", "--verbose",
     "--tools", "", // no built-in tools: no Bash, files or web
@@ -85,9 +95,9 @@ export function eventsFrom(line: string, state: { sentText: boolean }): AiEvent[
   }
   if (m?.type === "stream_event") {
     const e = m.event;
-    if (e?.type === "content_block_start" && e.content_block?.type === "tool_use") {
-      return [{ type: "tool", name: String(e.content_block.name).replace(/^mcp__leafly__/, "") }];
-    }
+    // Only Leafly's tools: --json-schema answers through a built-in StructuredOutput tool.
+    const tool = e?.type === "content_block_start" && e.content_block?.type === "tool_use" && String(e.content_block.name);
+    if (tool) return tool.startsWith("mcp__leafly__") ? [{ type: "tool", name: tool.slice("mcp__leafly__".length) }] : [];
     if (e?.type === "content_block_start" && e.content_block?.type === "text" && state.sentText) return [{ type: "text", text: "\n\n" }];
     if (e?.type === "content_block_delta" && e.delta?.type === "text_delta") {
       state.sentText = true;
@@ -95,10 +105,11 @@ export function eventsFrom(line: string, state: { sentText: boolean }): AiEvent[
     }
   }
   if (m?.type === "result" && m.is_error) return [{ type: "error", message: String(m.result || "Claude couldn't answer.") }];
+  if (m?.type === "result" && m.structured_output !== undefined) return [{ type: "data", data: m.structured_output }];
   return [];
 }
 
-async function* streamClaude(prompt: string): AsyncGenerator<AiEvent> {
+async function* streamClaude({ prompt, schema }: AiRequest): AsyncGenerator<AiEvent> {
   const token = randomBytes(32).toString("base64url");
   const mcpUrl = `http://127.0.0.1:${process.env.PORT ?? 3000}/api/mcp`;
   // An empty folder, so no project files or CLAUDE.md are picked up.
@@ -109,7 +120,7 @@ async function* streamClaude(prompt: string): AsyncGenerator<AiEvent> {
   for (const k of Object.keys(env)) if (k.startsWith("PLAID_")) delete env[k];
 
   runTokens.add(token);
-  const child = spawn("claude", claudeArgs(mcpUrl, token), { cwd, env, stdio: "pipe", windowsHide: true });
+  const child = spawn("claude", claudeArgs(mcpUrl, token, schema), { cwd, env, stdio: "pipe", windowsHide: true });
   const timer = setTimeout(() => child.kill(), RUN_TIMEOUT_MS);
   let stderr = "";
   child.stderr.on("data", (d) => (stderr += d));
@@ -140,14 +151,16 @@ async function* streamClaude(prompt: string): AsyncGenerator<AiEvent> {
 
 export function getAiRunner(): AiRunner {
   return {
-    stream: ({ prompt }) => streamClaude(prompt),
-    async run({ prompt }) {
+    stream: streamClaude,
+    async run(request) {
       let text = "";
-      for await (const e of streamClaude(prompt)) {
+      let data: unknown;
+      for await (const e of streamClaude(request)) {
         if (e.type === "error") throw new Error(e.message);
         if (e.type === "text") text += e.text;
+        if (e.type === "data") data = e.data;
       }
-      return { text };
+      return { text, data };
     },
   };
 }

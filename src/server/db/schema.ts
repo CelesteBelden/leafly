@@ -277,3 +277,21 @@ export const expectedMerchants = pgTable(
   },
   (t) => [primaryKey({ columns: [t.plaidEnv, t.merchantKey] })],
 );
+
+/**
+ * A Lesson Claude wrote for one glossary term, with the owner's numbers at the time. Writing
+ * it again adds a row; the newest is shown.
+ */
+export const lessons = pgTable(
+  "lessons",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    plaidEnv: text("plaid_env").notNull(),
+    /** The GLOSSARY.md term, spelled as there. */
+    term: text("term").notNull(),
+    /** The Lesson's parts, as lessons.ts's LessonSchema describes them. */
+    content: jsonb("content").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("lessons_env_term_idx").on(t.plaidEnv, t.term, t.createdAt)],
+);

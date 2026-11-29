@@ -44,3 +44,18 @@ test("the panel's request is checked, and the conversation so far goes with each
   expect(p.endsWith("The owner's new message:\n\nAnd last month?")).toBe(true);
 });
 
+
+test("structured answers come back as data, and the built-in tool behind them isn't shown", async () => {
+  const { claudeArgs, SYSTEM_PROMPT } = await import(".");
+  const state = { sentText: false };
+  expect(eventsFrom(line({ type: "content_block_start", content_block: { type: "tool_use", name: "StructuredOutput" } }), state)).toEqual([]);
+  expect(eventsFrom(JSON.stringify({ type: "result", is_error: false, structured_output: { tldr: "x" } }), state)).toEqual([
+    { type: "data", data: { tldr: "x" } },
+  ]);
+  const args = claudeArgs("http://x/api/mcp", "t", { type: "object" });
+  expect(args[args.indexOf("--json-schema") + 1]).toBe('{"type":"object"}');
+  expect(claudeArgs("http://x/api/mcp", "t")).not.toContain("--json-schema");
+  // The teaching skill is loaded, without its frontmatter.
+  expect(SYSTEM_PROMPT).toContain("# Teaching in Leafly");
+  expect(SYSTEM_PROMPT).not.toContain("name: leafly-teaching");
+});

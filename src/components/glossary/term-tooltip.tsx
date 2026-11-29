@@ -5,7 +5,7 @@ import { useId, useState, type ReactNode } from "react";
 type Props = {
   term: string;
   definition: string;
-  /** Where the full Lesson lives, once Lessons exist (step 3). */
+  /** The term's Lesson page. */
   lessonHref?: string;
   children: ReactNode;
 };
@@ -46,7 +46,7 @@ export function TermTooltip({ term, definition, lessonHref, children }: Props) {
         {definition}
         {lessonHref && (
           <a href={lessonHref} className="mt-2 block text-emerald-700 underline dark:text-emerald-400">
-            Learn more
+            Read the Lesson
           </a>
         )}
       </span>

@@ -61,7 +61,8 @@ export function AiPanel() {
           updateLast((t) =>
             e.type === "text" ? { ...t, text: t.text + e.text }
             : e.type === "tool" ? { ...t, tools: t.tools.includes(e.name) ? t.tools : [...t.tools, e.name] }
-            : { ...t, error: e.message },
+            : e.type === "error" ? { ...t, error: e.message }
+            : t,
           );
         }
       }
