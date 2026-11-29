@@ -5,6 +5,7 @@ import { RemoveConnection } from "@/components/connections/remove-connection";
 import { listConnections } from "@/server/connections";
 import { PlaidEnvNotice } from "@/components/connections/plaid-env-notice";
 import { SyncButton } from "@/components/connections/sync-button";
+import { Term } from "@/components/glossary/term";
 import { getDb } from "@/server/db";
 import { recentTransactions, transactionCounts } from "@/server/sync";
 import { listHoldings } from "@/server/sync/investments";
@@ -18,7 +19,8 @@ export default function ConnectionsPage() {
       <header className="flex flex-col gap-2">
         <h1 className="text-3xl font-semibold">Connections</h1>
         <p className="max-w-2xl text-zinc-600 dark:text-zinc-400">
-          A Connection links Leafly to one Institution, such as a bank or brokerage, and syncs all of its Accounts.
+          A <Term name="Connection" /> links Leafly to one <Term name="Institution" />, such as a bank or brokerage,
+          and keeps all of its <Term name="Account">Accounts</Term> in <Term name="Sync" />.
         </p>
         <SyncButton />
       </header>
@@ -87,10 +89,10 @@ async function ConnectionList() {
               <table className="w-full min-w-[32rem] text-left text-sm">
                 <thead className="text-zinc-500">
                   <tr>
-                    <th className="py-1 pr-4 font-medium">Account</th>
+                    <th className="py-1 pr-4 font-medium"><Term name="Account" /></th>
                     <th className="py-1 pr-4 font-medium">Type</th>
-                    <th className="py-1 pr-4 text-right font-medium">Current balance</th>
-                    <th className="py-1 text-right font-medium">Available balance</th>
+                    <th className="py-1 pr-4 text-right font-medium"><Term name="Current balance" /></th>
+                    <th className="py-1 text-right font-medium"><Term name="Available balance" /></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -112,7 +114,7 @@ async function ConnectionList() {
           {held.has(c.id) && <HoldingsTable list={held.get(c.id)!} />}
           <div className="flex flex-col gap-2">
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              {counts.get(c.id) ?? 0} Transactions ·{" "}
+              {counts.get(c.id) ?? 0} <Term name="Transaction">Transactions</Term> ·{" "}
               {c.lastSyncedAt ? `last synced ${c.lastSyncedAt.toLocaleString()}` : "not synced yet"}
             </p>
             {(recent.get(c.id)?.length ?? 0) > 0 && (
@@ -124,7 +126,7 @@ async function ConnectionList() {
                       <span className="truncate">{t.merchantName ?? t.name}</span>
                       {t.pending && (
                         <span className="shrink-0 rounded bg-zinc-100 px-1.5 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-                          Pending
+                          <Term name="Pending transaction">Pending</Term>
                         </span>
                       )}
                     </span>

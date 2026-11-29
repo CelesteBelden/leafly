@@ -1,3 +1,4 @@
+import { Term } from "@/components/glossary/term";
 import type { HoldingWithSecurity } from "@/server/sync/investments";
 
 const money = (v: string | null, currency: string | null) =>
@@ -23,12 +24,12 @@ export function HoldingsTable({ list }: { list: HoldingWithSecurity[] }) {
   const noTicker = list.filter((h) => !h.security.tickerSymbol).length;
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="text-sm font-semibold">Holdings</h3>
+      <h3 className="text-sm font-semibold"><Term name="Holding">Holdings</Term></h3>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[36rem] text-left text-sm">
           <thead className="text-zinc-500">
             <tr>
-              <th className="py-1 pr-4 font-medium">Security</th>
+              <th className="py-1 pr-4 font-medium"><Term name="Security" /></th>
               <th className="py-1 pr-4 font-medium">Type</th>
               <th className="py-1 pr-4 text-right font-medium">Quantity</th>
               <th className="py-1 pr-4 text-right font-medium">Price</th>
@@ -43,7 +44,7 @@ export function HoldingsTable({ list }: { list: HoldingWithSecurity[] }) {
                     <span className="mr-2 font-mono font-medium">{h.security.tickerSymbol}</span>
                   ) : (
                     <span className="mr-2 rounded bg-zinc-100 px-1.5 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-                      No Ticker symbol
+                      No <Term name="Ticker symbol" />
                     </span>
                   )}
                   <span className="text-zinc-600 dark:text-zinc-400">{h.security.name}</span>
