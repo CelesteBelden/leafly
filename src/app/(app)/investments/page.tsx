@@ -171,7 +171,7 @@ async function DriftSection({ p }: { p: Portfolio }) {
         <Term name="Drift" /> from your <Term name="Target allocation" />
       </h2>
       <div className="overflow-x-auto">
-        <table className="w-full max-w-2xl min-w-md text-left text-sm">
+        <table className="w-full max-w-3xl min-w-md text-left text-sm">
           <thead className="text-zinc-500">
             <tr>
               <th className="py-1 pr-4 font-medium">Asset class</th>
@@ -333,7 +333,7 @@ async function CostsSection({ p, env }: { p: Portfolio; env: string }) {
         )}
       </p>
       <div className="overflow-x-auto">
-        <table className="w-full max-w-2xl min-w-md text-left text-sm">
+        <table className="w-full max-w-3xl min-w-md text-left text-sm">
           <thead className="text-zinc-500">
             <tr>
               <th className="py-1 pr-4 font-medium">
@@ -393,7 +393,7 @@ function Allocation({ p, selected }: { p: Portfolio; selected?: string }) {
       <h2 className="text-xl font-semibold">
         <Term name="Asset allocation" />
       </h2>
-      <table className="w-full max-w-2xl text-sm">
+      <table className="w-full max-w-3xl text-sm">
         <thead className="sr-only">
           <tr>
             <th>Asset class</th>

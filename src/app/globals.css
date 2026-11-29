@@ -28,6 +28,8 @@
   --color-viz-axis: var(--viz-axis);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  /* The page column (nav, main, footer): max-w-page. */
+  --container-page: 77rem;
 }
 
 @media (prefers-color-scheme: dark) {

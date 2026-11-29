@@ -78,7 +78,7 @@ function StrategyCard({ s, p }: { s: Strategy; p: Portfolio }) {
           .join(" · ")}
       </p>
       <div className="overflow-x-auto">
-        <table className="w-full max-w-2xl min-w-md text-left text-sm">
+        <table className="w-full max-w-3xl min-w-md text-left text-sm">
           <thead className="text-zinc-500">
             <tr>
               <th className="py-1 pr-4 font-medium">Asset class</th>
