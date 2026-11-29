@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
+import { Reply } from "@/components/ai/reply";
 import { Term } from "@/components/glossary/term";
 import { Tile } from "@/components/tile";
 import { formatMoney, formatMoneyTile } from "@/server/balances";
 import { getDb } from "@/server/db";
 import { confirmedAllocations } from "@/server/fund-facts";
+import { drift, IpsError, loadIps } from "@/server/ips";
 import { plaidEnv, PlaidConfigError } from "@/server/plaid/client";
 import { ASSET_CLASSES, assetClassSlug, loadPortfolio, type Portfolio, type Slice } from "@/server/portfolio";
 
@@ -66,6 +68,8 @@ async function Investments({ searchParams }: { searchParams: PageProps<"/investm
         </Link>
       </p>
 
+      <DriftSection p={p} />
+
       <nav aria-label="Asset class views" className="flex flex-wrap gap-2 text-sm">
         <ViewLink href="/investments" current={!selected}>
           All
@@ -104,6 +108,96 @@ async function Investments({ searchParams }: { searchParams: PageProps<"/investm
         </section>
       )}
     </>
+  );
+}
+
+const points = (d: number) => `${d >= 0 ? "+" : "−"}${Math.abs(Math.round(d * 1000) / 10)} pts`;
+
+/** The Asset allocation against the IPS's Target allocation, with Drift per Asset class. */
+async function DriftSection({ p }: { p: Portfolio }) {
+  let ips;
+  try {
+    ips = await loadIps();
+  } catch (e) {
+    if (!(e instanceof IpsError)) throw e;
+    return (
+      <section className="flex flex-col gap-2">
+        <h2 className="text-xl font-semibold">
+          <Term name="Drift" />
+        </h2>
+        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+          {e.message} Fix it in data/investment-policy.md.
+        </p>
+      </section>
+    );
+  }
+  if (!ips) {
+    return (
+      <section className="flex flex-col gap-2">
+        <h2 className="text-xl font-semibold">
+          <Term name="Drift" />
+        </h2>
+        <p className="max-w-2xl text-sm text-zinc-600 dark:text-zinc-400">
+          Drift needs your <Term name="Investment Policy Statement (IPS)">IPS</Term>. Copy <code>data/investment-policy.md.example</code> to{" "}
+          <code>data/investment-policy.md</code> and make it your own: Leafly reads its <Term name="Target allocation" /> table.
+        </p>
+      </section>
+    );
+  }
+  const rows = drift(p, ips.targets).filter((r) => r.target > 0 || r.value > 0);
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-xl font-semibold">
+        <Term name="Drift" /> from your <Term name="Target allocation" />
+      </h2>
+      <div className="overflow-x-auto">
+        <table className="w-full max-w-2xl min-w-md text-left text-sm">
+          <thead className="text-zinc-500">
+            <tr>
+              <th className="py-1 pr-4 font-medium">Asset class</th>
+              <th className="py-1 pr-4 text-right font-medium">Now</th>
+              <th className="py-1 pr-4 text-right font-medium">Target</th>
+              <th className="py-1 pr-4 text-right font-medium">Drift</th>
+              <th className="py-1 font-medium">
+                <span className="sr-only">Within the allowed drift?</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody className="tabular-nums">
+            {rows.map((r) => (
+              <tr key={r.assetClass} className="border-t border-zinc-100 dark:border-zinc-800">
+                <td className="py-2 pr-4">{r.assetClass}</td>
+                <td className="py-2 pr-4 text-right">{pct(r.current, 1)}</td>
+                <td className="py-2 pr-4 text-right">{pct(r.target, 1)}</td>
+                <td className="py-2 pr-4 text-right">{points(r.drift)}</td>
+                <td className="py-2 text-xs">
+                  {r.outside ? (
+                    <span className="font-medium text-amber-700 dark:text-amber-400">
+                      <span aria-hidden>⚠ </span>
+                      {r.allowedDrift === null ? "Not in your Target allocation" : `Past ±${Math.round(r.allowedDrift * 100)} pts`}
+                    </span>
+                  ) : (
+                    <span className="text-zinc-500">Within ±{Math.round((r.allowedDrift ?? 0) * 100)} pts</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {p.unsplitValue > 0 && (
+        <p className="text-xs text-zinc-500">
+          Measured without the {formatMoney(p.unsplitValue)} in Funds not yet split, since they can&apos;t be placed until their Look-through
+          allocation is confirmed.
+        </p>
+      )}
+      <details className="text-sm">
+        <summary className="cursor-pointer text-zinc-600 underline dark:text-zinc-400">Read your IPS</summary>
+        <div className="mt-2 max-w-2xl">
+          <Reply text={ips.text} done />
+        </div>
+      </details>
+    </section>
   );
 }
 

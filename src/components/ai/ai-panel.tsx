@@ -14,6 +14,7 @@ const TOOL_LABELS: Record<string, string> = {
   get_recurring_charges: "Recurring charges",
   get_holdings: "Holdings",
   list_transactions: "Transactions",
+  get_asset_allocation: "Asset allocation",
 };
 
 const EXAMPLES = ["What's my Net worth?", "Where did my money go last month?", "Which Recurring charges cost me the most?"];
