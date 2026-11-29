@@ -19,13 +19,20 @@ export type Deps = {
   env?: PlaidEnvName;
 };
 
-const envOf = (deps: Deps): PlaidEnvName => deps.env ?? plaidEnv();
+export const envOf = (deps: Deps): PlaidEnvName => deps.env ?? plaidEnv();
 
 /** Which Link settings a new Connection uses (docs/research/plaid-fidelity-and-quotes.md). */
 export type ConnectionKind = "bank" | "investment";
 
-/** A failure to show the owner as-is. */
-export class ConnectionError extends Error {}
+/** A failure to show the owner as-is. `code` is Plaid's error_code, when Plaid caused it. */
+export class ConnectionError extends Error {
+  constructor(
+    message: string,
+    readonly code?: string,
+  ) {
+    super(message);
+  }
+}
 
 const HISTORY_DAYS = 730; // 24 months: the maximum, and fixed once a Connection exists (docs/plan.md)
 const SESSION_MS = 30 * 60 * 1000;
@@ -45,7 +52,7 @@ export async function startLink(deps: Deps, kind: ConnectionKind): Promise<strin
       ? { products: ["transactions" as const] }
       : // Asking for Transactions on a brokerage can hide 401(k) and HSA Accounts in Link.
         { products: ["investments" as const], optional_products: ["transactions" as const] };
-  const res = await call(() =>
+  const res = await plaidCall(() =>
     deps.plaid.link.createToken({
       client_name: "Leafly",
       language: "en",
@@ -85,17 +92,17 @@ export async function completeLink(
     }
   }
 
-  const exchanged = await call(() => deps.plaid.item.exchangePublicToken({ public_token: input.publicToken }));
+  const exchanged = await plaidCall(() => deps.plaid.item.exchangePublicToken({ public_token: input.publicToken }));
   const id = randomUUID();
   await deps.secrets.set(accessTokenSecret(id), exchanged.access_token);
 
   let institutionName: string;
   try {
-    const item = await call(() => deps.plaid.item.get({ access_token: exchanged.access_token }));
+    const item = await plaidCall(() => deps.plaid.item.get({ access_token: exchanged.access_token }));
     const institutionId = item.item.institution_id ?? input.institutionId ?? "unknown";
     institutionName =
       item.item.institution_name ??
-      (await call(() => deps.plaid.institutions.getById({ institution_id: institutionId, country_codes: ["US"] })))
+      (await plaidCall(() => deps.plaid.institutions.getById({ institution_id: institutionId, country_codes: ["US"] })))
         .institution.name;
 
     await deps.db.insert(connections).values({
@@ -129,10 +136,22 @@ export async function completeLink(
 /** Fetches the Connection's Accounts and Balances from Plaid and stores them. */
 export async function refreshAccounts(deps: Deps, connectionId: string): Promise<void> {
   const accessToken = await requireToken(deps, connectionId);
-  const res = await call(() => deps.plaid.accounts.get({ access_token: accessToken }));
+  const res = await plaidCall(() => deps.plaid.accounts.get({ access_token: accessToken }));
   await deps.db.insert(plaidPayloads).values({ connectionId, endpoint: "/accounts/get", payload: res });
-  const now = deps.now?.() ?? new Date();
-  for (const a of res.accounts) {
+  await upsertAccounts(deps.db, connectionId, res.accounts, deps.now?.() ?? new Date());
+}
+
+/** A database handle or an open transaction on it. */
+export type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/** Inserts or updates Accounts (and their Balances) from any Plaid response that lists them. */
+export async function upsertAccounts(
+  db: DbOrTx,
+  connectionId: string,
+  list: Awaited<ReturnType<Plaid["accounts"]["get"]>>["accounts"],
+  now: Date,
+): Promise<void> {
+  for (const a of list) {
     const row = {
       connectionId,
       name: a.name,
@@ -145,7 +164,7 @@ export async function refreshAccounts(deps: Deps, connectionId: string): Promise
       isoCurrencyCode: a.balances.iso_currency_code ?? null,
       updatedAt: now,
     };
-    await deps.db
+    await db
       .insert(accounts)
       .values({ id: a.account_id, ...row })
       .onConflictDoUpdate({ target: accounts.id, set: row });
@@ -186,10 +205,10 @@ export async function removeConnection(deps: Deps, connectionId: string): Promis
   const token = await deps.secrets.get(accessTokenSecret(connectionId));
   if (token) {
     try {
-      await call(() => deps.plaid.item.remove({ access_token: token }));
+      await plaidCall(() => deps.plaid.item.remove({ access_token: token }));
     } catch (e) {
       // Already gone at Plaid is fine; anything else means it may still be active, so stop.
-      if (!(e instanceof ConnectionError && /ITEM_NOT_FOUND|INVALID_ACCESS_TOKEN/.test(e.message))) throw e;
+      if (!(e instanceof ConnectionError && (e.code === "ITEM_NOT_FOUND" || e.code === "INVALID_ACCESS_TOKEN"))) throw e;
     }
     await deps.secrets.delete(accessTokenSecret(connectionId));
   }
@@ -210,13 +229,13 @@ async function activeConnectionFor(db: Db, institutionId: string, env: PlaidEnvN
   return row;
 }
 
-async function requireToken(deps: Deps, connectionId: string): Promise<string> {
+export async function requireToken(deps: Deps, connectionId: string): Promise<string> {
   const token = await deps.secrets.get(accessTokenSecret(connectionId));
   if (!token) throw new ConnectionError("This Connection's access token is missing. Remove it and link it again.");
   return token;
 }
 
-function toNumeric(n: number | null | undefined): string | null {
+export function toNumeric(n: number | null | undefined): string | null {
   return n === null || n === undefined ? null : String(n);
 }
 
@@ -224,14 +243,14 @@ function toNumeric(n: number | null | undefined): string | null {
  * Runs a Plaid call and turns its errors into a ConnectionError carrying only Plaid's error
  * code and message, never the request (which holds the secret).
  */
-async function call<T>(fn: () => Promise<T>): Promise<T> {
+export async function plaidCall<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (e) {
     if (e instanceof PlaidError) {
       const body = (e.body ?? {}) as { error_code?: string; error_message?: string; display_message?: string | null };
       const text = body.display_message ?? body.error_message ?? `Plaid request failed (HTTP ${e.statusCode ?? "?"})`;
-      throw new ConnectionError(body.error_code ? `${text} [${body.error_code}]` : text);
+      throw new ConnectionError(body.error_code ? `${text} [${body.error_code}]` : text, body.error_code);
     }
     throw e;
   }

@@ -4,7 +4,9 @@ import { AddConnection } from "@/components/connections/add-connection";
 import { RemoveConnection } from "@/components/connections/remove-connection";
 import { listConnections } from "@/server/connections";
 import { PlaidEnvNotice } from "@/components/connections/plaid-env-notice";
+import { SyncButton } from "@/components/connections/sync-button";
 import { getDb } from "@/server/db";
+import { recentTransactions, transactionCounts } from "@/server/sync";
 
 export default function ConnectionsPage() {
   return (
@@ -14,6 +16,7 @@ export default function ConnectionsPage() {
         <p className="max-w-2xl text-zinc-600 dark:text-zinc-400">
           A Connection links Leafly to one Institution, such as a bank or brokerage, and syncs all of its Accounts.
         </p>
+        <SyncButton />
       </header>
       <Suspense fallback={<p className="text-zinc-500">Loading Connections…</p>}>
         <ConnectionList />
@@ -29,9 +32,23 @@ export default function ConnectionsPage() {
 const money = (v: string | null, currency: string | null) =>
   v === null ? "—" : Number(v).toLocaleString("en-US", { style: "currency", currency: currency ?? "USD" });
 
+/** Plaid's amounts are positive for money out; show money out as −, money in as +. */
+function TransactionAmount({ amount, currency }: { amount: string; currency: string | null }) {
+  const n = Number(amount);
+  const text = Math.abs(n).toLocaleString("en-US", { style: "currency", currency: currency ?? "USD" });
+  return n > 0 ? (
+    <span className="tabular-nums">−{text}</span>
+  ) : (
+    <span className="tabular-nums text-emerald-700 dark:text-emerald-400">+{text}</span>
+  );
+}
+
 async function ConnectionList() {
   await connection();
-  const list = await listConnections(await getDb());
+  const db = await getDb();
+  const list = await listConnections(db);
+  const counts = await transactionCounts(db);
+  const recent = new Map(await Promise.all(list.map(async (c) => [c.id, await recentTransactions(db, c.id)] as const)));
   return (
     <section className="flex flex-col gap-6">
       <PlaidEnvNotice />
@@ -74,6 +91,30 @@ async function ConnectionList() {
               </table>
             </div>
           )}
+          <div className="flex flex-col gap-2">
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+              {counts.get(c.id) ?? 0} Transactions ·{" "}
+              {c.lastSyncedAt ? `last synced ${c.lastSyncedAt.toLocaleString()}` : "not synced yet"}
+            </p>
+            {(recent.get(c.id)?.length ?? 0) > 0 && (
+              <ul className="flex flex-col divide-y divide-zinc-100 text-sm dark:divide-zinc-800">
+                {recent.get(c.id)!.map((t) => (
+                  <li key={t.id} className="flex items-baseline justify-between gap-4 py-1.5">
+                    <span className="flex min-w-0 items-baseline gap-3">
+                      <span className="shrink-0 font-mono text-xs text-zinc-500">{t.date}</span>
+                      <span className="truncate">{t.merchantName ?? t.name}</span>
+                      {t.pending && (
+                        <span className="shrink-0 rounded bg-zinc-100 px-1.5 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                          Pending
+                        </span>
+                      )}
+                    </span>
+                    <TransactionAmount amount={t.amount} currency={t.isoCurrencyCode} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           <RemoveConnection connectionId={c.id} institutionName={c.institutionName} />
         </article>
       ))}

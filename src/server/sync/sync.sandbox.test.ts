@@ -1,0 +1,74 @@
+/**
+ * Syncs real Plaid Sandbox Transactions, using the credentials in .env.local. Skipped when
+ * they're absent, and never runs against Production.
+ */
+import path from "node:path";
+import { PlaidError } from "plaid";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { completeLink, removeConnection, startLink, type Deps } from "../connections";
+import { openDb, type Db } from "../db";
+import { getPlaid, plaidEnv } from "../plaid/client";
+import type { SecretStore } from "../secret-store";
+import { recentTransactions, syncConnection } from "./index";
+
+try {
+  process.loadEnvFile(path.join(process.cwd(), ".env.local"));
+} catch {
+  // No .env.local: the suite is skipped below.
+}
+const enabled = Boolean(process.env.PLAID_CLIENT_ID && process.env.PLAID_SECRET) && plaidEnv() === "sandbox";
+
+class MemorySecrets implements SecretStore {
+  map = new Map<string, string>();
+  async get(n: string) { return this.map.get(n); }
+  async set(n: string, v: string) { this.map.set(n, v); }
+  async delete(n: string) { this.map.delete(n); }
+}
+
+describe.runIf(enabled)("Plaid Sandbox sync", () => {
+  let db: Db;
+  let close: () => Promise<void>;
+  let deps: Deps;
+  beforeAll(async () => {
+    ({ db, close } = await openDb());
+    deps = { db, plaid: getPlaid(), secrets: new MemorySecrets(), env: "sandbox" };
+  });
+  afterAll(() => close());
+
+  test("syncs a new Connection's history, and a second Sync is a no-op", { timeout: 120_000 }, async () => {
+    const linkToken = await startLink(deps, "bank");
+    let publicToken: string;
+    try {
+      ({ public_token: publicToken } = await deps.plaid.sandbox.createPublicToken({
+        institution_id: "ins_109508",
+        initial_products: ["transactions"],
+      }));
+    } catch (e) {
+      if (e instanceof PlaidError) throw new Error(`Plaid ${e.statusCode}`);
+      throw e;
+    }
+    const { connectionId } = await completeLink(deps, { linkToken, publicToken, institutionId: "ins_109508" });
+
+    // Plaid builds a new Item's history in the background; poll as a fresh team must.
+    let total = 0;
+    let status = "";
+    for (let i = 0; i < 20 && status !== "HISTORICAL_UPDATE_COMPLETE"; i++) {
+      const r = await syncConnection(deps, connectionId);
+      if (!r.ok) throw new Error(r.error);
+      total += r.added;
+      status = r.historyStatus;
+      if (status !== "HISTORICAL_UPDATE_COMPLETE") await new Promise((res) => setTimeout(res, 3000));
+    }
+    expect(status).toBe("HISTORICAL_UPDATE_COMPLETE");
+    expect(total).toBeGreaterThan(0);
+
+    const again = await syncConnection(deps, connectionId);
+    expect(again).toMatchObject({ ok: true, added: 0 });
+
+    const recent = await recentTransactions(db, connectionId, 3);
+    expect(recent.length).toBeGreaterThan(0);
+    expect(recent[0].name).toBeTruthy();
+
+    await removeConnection(deps, connectionId);
+  });
+});

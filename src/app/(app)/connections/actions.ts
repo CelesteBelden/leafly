@@ -12,6 +12,7 @@ import {
 import { getPlaid, PlaidConfigError } from "@/server/plaid/client";
 import { pinGuarded, type PinFormState } from "@/server/pin/guard";
 import { getSecretStore } from "@/server/secret-store";
+import { syncAll, syncConnection, type ConnectionSyncResult } from "@/server/sync";
 
 const deps = (db: Db): Deps => ({ db, plaid: getPlaid(), secrets: getSecretStore() });
 const userFacing = [ConnectionError, PlaidConfigError];
@@ -43,13 +44,45 @@ export async function completeLinkAction(
   institutionId: string | null,
 ): Promise<CompleteLinkResult> {
   try {
-    const result = await completeLink(deps(await getDb()), { linkToken, publicToken, institutionId });
+    const d = deps(await getDb());
+    const result = await completeLink(d, { linkToken, publicToken, institutionId });
+    // First Sync right away. Plaid may still be building the history; later Syncs pick up the rest.
+    const sync = await syncConnection(d, result.connectionId);
     refresh();
-    return result.accountsError
-      ? { ok: true, message: `${result.institutionName} is connected, but its Accounts couldn't be fetched yet (${result.accountsError}). The next Sync will try again.` }
-      : { ok: true, message: `${result.institutionName} is connected.` };
+    if (result.accountsError) {
+      return { ok: true, message: `${result.institutionName} is connected, but its Accounts couldn't be fetched yet (${result.accountsError}). The next Sync will try again.` };
+    }
+    return { ok: true, message: `${result.institutionName} is connected. ${describeSync(sync)}` };
   } catch (e) {
     if (userFacing.some((E) => e instanceof E)) return { ok: false, message: (e as Error).message };
+    throw e;
+  }
+}
+
+function describeSync(r: ConnectionSyncResult): string {
+  if (!r.ok) return `Sync failed: ${r.error}`;
+  if (r.historyStatus === "NO_TRANSACTIONS") return "It has no Transactions to sync.";
+  const changes = `${r.added} new, ${r.modified} updated, ${r.removed} removed`;
+  return r.historyStatus === "HISTORICAL_UPDATE_COMPLETE"
+    ? `${changes}.`
+    : `${changes}. Plaid is still gathering older history; Sync again in a minute.`;
+}
+
+export type SyncNowState = { status: "idle" } | { status: "done"; ok: boolean; message: string };
+
+/** Syncs every Connection now. No PIN: Sync only reads from Plaid. */
+export async function syncNowAction(): Promise<SyncNowState> {
+  try {
+    const results = await syncAll(deps(await getDb()));
+    refresh();
+    if (results.length === 0) return { status: "done", ok: true, message: "No Connections to sync." };
+    return {
+      status: "done",
+      ok: results.every((r) => r.ok),
+      message: results.map((r) => `${r.institutionName}: ${describeSync(r)}`).join(" "),
+    };
+  } catch (e) {
+    if (userFacing.some((E) => e instanceof E)) return { status: "done", ok: false, message: (e as Error).message };
     throw e;
   }
 }
