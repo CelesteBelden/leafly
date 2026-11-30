@@ -20,8 +20,9 @@ const PAGE_SIZE = 500;
 
 /**
  * Syncs a Connection's Holdings, Securities and investment Transactions. Everything from one
- * Sync is applied in one database transaction. Deliberately never calls /investments/refresh:
- * it's capped at 20 a day per Connection (docs/research/plaid-fidelity-and-quotes.md).
+ * Sync is applied in one database transaction. Never calls /investments/refresh, which is
+ * capped at 20 a day per Connection (docs/research/plaid-fidelity-and-quotes.md); Sync now
+ * calls it first, through refreshInvestments in schedule.ts.
  */
 export async function pullInvestments(deps: Deps, connectionId: string): Promise<InvestmentsSyncResult> {
   const accessToken = await requireToken(deps, connectionId);

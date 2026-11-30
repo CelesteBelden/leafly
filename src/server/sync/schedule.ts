@@ -14,7 +14,7 @@ const LAST_RUN_KEY = "last-sync-all";
  * Syncs every Connection, records when, then asks Plaid to check each bank for anything newer
  * (/transactions/refresh). The refresh is asynchronous, so what it finds arrives on the next
  * Sync: hourly, that keeps data at most about an hour behind the bank. /investments/refresh is
- * deliberately never called: it's capped at 20 a day per Connection.
+ * capped at 20 a day per Connection, so only Sync now calls it (refreshInvestments).
  */
 export async function syncEverything(deps: Deps): Promise<ConnectionSyncResult[]> {
   const results = await syncAll(deps);
@@ -54,6 +54,35 @@ async function requestFreshTransactions(deps: Deps, results: ConnectionSyncResul
       if (!(e.code && QUIET.has(e.code))) console.warn(`[leafly] refresh skipped for ${c.institutionName}: ${e.code ?? e.message}`);
     }
   }
+}
+
+export type InvestmentsRefreshResult = { institutionName: string; ok: true } | { institutionName: string; ok: false; code: string };
+
+/**
+ * Asks each investment Connection's Institution for its newest Holdings and investment
+ * Transactions (/investments/refresh). Only Sync now calls this, never the hourly Sync: Plaid
+ * caps it at 20 a day per Connection. It's synchronous, so the Sync that follows reads the
+ * fresh data. Institutions that don't support it say so, and Plaid still updates them daily.
+ */
+export async function refreshInvestments(deps: Deps): Promise<InvestmentsRefreshResult[]> {
+  const list = await deps.db
+    .select()
+    .from(connections)
+    .where(and(isNull(connections.removedAt), eq(connections.plaidEnv, envOf(deps)), eq(connections.kind, "investment")));
+  const results: InvestmentsRefreshResult[] = [];
+  for (const c of list) {
+    try {
+      const accessToken = await requireToken(deps, c.id);
+      await plaidCall(() => deps.plaid.investments.refresh({ access_token: accessToken }));
+      results.push({ institutionName: c.institutionName, ok: true });
+    } catch (e) {
+      if (!(e instanceof ConnectionError)) throw e;
+      // Only Plaid's code is logged: never the request, which carries the secret.
+      console.warn(`[leafly] investments refresh skipped for ${c.institutionName}: ${e.code ?? e.message}`);
+      results.push({ institutionName: c.institutionName, ok: false, code: e.code ?? e.message });
+    }
+  }
+  return results;
 }
 
 const g = globalThis as typeof globalThis & { __leaflyHourlySync?: () => void };

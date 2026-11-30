@@ -16,7 +16,7 @@ import { getPlaid, PlaidConfigError } from "@/server/plaid/client";
 import { pinGuarded, type PinFormState } from "@/server/pin/guard";
 import { getSecretStore } from "@/server/secret-store";
 import { syncConnection, type ConnectionSyncResult } from "@/server/sync";
-import { syncEverything, syncIfStale } from "@/server/sync/schedule";
+import { refreshInvestments, syncEverything, syncIfStale, type InvestmentsRefreshResult } from "@/server/sync/schedule";
 
 const deps = (db: Db): Deps => ({ db, plaid: getPlaid(), secrets: getSecretStore(), notifier: getNotifier() });
 const userFacing = [ConnectionError, PlaidConfigError];
@@ -82,18 +82,27 @@ function describeSync(r: ConnectionSyncResult): string {
   return parts.length > 0 ? parts.join(" ") : "Nothing to sync.";
 }
 
+function describeRefresh(r: InvestmentsRefreshResult & { ok: false }): string {
+  if (r.code === "PRODUCTS_NOT_SUPPORTED") return `${r.institutionName} can't fetch fresh investment data on request, so Plaid updates it on its own at least once a day.`;
+  if (r.code === "RATE_LIMIT_EXCEEDED") return `${r.institutionName}'s investment data was already fetched 20 times today; Plaid still updates it on its own daily.`;
+  return `Couldn't fetch fresh investment data from ${r.institutionName} (${r.code}); this Sync used what Plaid already had.`;
+}
+
 export type SyncNowState = { status: "idle" } | { status: "done"; ok: boolean; message: string };
 
 /** Syncs every Connection now. No PIN: Sync only reads from Plaid. */
 export async function syncNowAction(): Promise<SyncNowState> {
   try {
-    const results = await syncEverything(deps(await getDb()));
+    const d = deps(await getDb());
+    // Only here, never hourly: Plaid allows 20 a day per Connection.
+    const refreshed = await refreshInvestments(d);
+    const results = await syncEverything(d);
     refresh();
     if (results.length === 0) return { status: "done", ok: true, message: "No Connections to sync." };
     return {
       status: "done",
       ok: results.every((r) => r.ok),
-      message: results.map((r) => `${r.institutionName}: ${describeSync(r)}`).join(" "),
+      message: [...results.map((r) => `${r.institutionName}: ${describeSync(r)}`), ...refreshed.filter((r) => !r.ok).map(describeRefresh)].join(" "),
     };
   } catch (e) {
     if (userFacing.some((E) => e instanceof E)) return { status: "done", ok: false, message: (e as Error).message };
