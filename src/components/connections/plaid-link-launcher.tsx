@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePlaidLink } from "react-plaid-link";
 import type { CompleteLinkResult } from "@/app/(app)/connections/actions";
 
@@ -37,8 +37,12 @@ export function PlaidLinkLauncher({
         message: error ? `Plaid Link closed: ${error.display_message ?? error.error_message}` : "Plaid Link was closed before finishing.",
       }),
   });
+  // Once per link token: Next.js re-runs Effects when the owner returns to a kept-alive page.
+  const opened = useRef(false);
   useEffect(() => {
-    if (ready) open();
+    if (!ready || opened.current) return;
+    opened.current = true;
+    open();
   }, [ready, open]);
   return (
     <p role="status" className="text-sm text-zinc-600 dark:text-zinc-400">

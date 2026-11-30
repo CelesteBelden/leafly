@@ -24,11 +24,17 @@ type Props = {
 export function PinForm({ action, submitLabel, children, onDone, quietOnDone = false }: Props) {
   const [state, formAction, pending] = useActionState(action, { status: "idle" });
   const onDoneRef = useRef(onDone);
+  // The result already handed to onDone. Next.js keeps visited pages alive and re-runs their
+  // Effects when the owner comes back, so without this an old success (such as a used Link
+  // token) would fire again.
+  const handled = useRef<PinFormState | null>(null);
   useEffect(() => {
     onDoneRef.current = onDone;
   });
   useEffect(() => {
-    if (state.status === "done") onDoneRef.current?.(state.data);
+    if (state.status !== "done" || handled.current === state) return;
+    handled.current = state;
+    onDoneRef.current?.(state.data);
   }, [state]);
   const shown = quietOnDone && state.status === "done" ? { status: "idle" as const } : state;
   return (
