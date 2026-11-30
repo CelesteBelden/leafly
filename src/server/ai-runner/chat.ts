@@ -16,15 +16,40 @@ export function parseChat(body: unknown): ChatMessage[] | null {
   return last.role === "owner" && last.text.trim() ? messages : null;
 }
 
+/** What each page is, by its first path segment, so Claude knows what the owner is looking at. */
+const PAGES: Record<string, string> = {
+  "": "the Dashboard",
+  transactions: "the Transactions page",
+  spending: "the Spending page",
+  recurring: "the Recurring charges page",
+  goals: "the Goals page, where they track Goals and accept Suggested goals. If they want a new Goal, work it out with them as described under Goals and submit it with suggest_goal",
+  investments: "the Investments tab",
+  proposals: "the Proposals page",
+  connections: "the Connections page",
+  learn: "the Learn page",
+  settings: "the Settings page",
+};
+
 /**
- * `claude -p` keeps no session, so each question carries the conversation so far.
+ * The page the panel was opened on, from the request body (untrusted): only a known page
+ * becomes a description, so nothing the browser sends reaches the prompt as is.
  */
-export function chatPrompt(messages: ChatMessage[]): string {
+export function pageContext(path: unknown): string | null {
+  if (typeof path !== "string" || !path.startsWith("/")) return null;
+  return PAGES[path.split(/[/?#]/)[1] ?? ""] ?? null;
+}
+
+/**
+ * `claude -p` keeps no session, so each question carries the conversation so far, and the
+ * page the owner has open.
+ */
+export function chatPrompt(messages: ChatMessage[], page: string | null = null): string {
+  const where = page ? `The owner is on ${page}.\n\n` : "";
   const question = messages.at(-1)!.text;
-  if (messages.length === 1) return question;
+  if (messages.length === 1) return `${where}${page ? "The owner's message:\n\n" : ""}${question}`;
   const earlier = messages
     .slice(0, -1)
     .map((m) => `${m.role === "owner" ? "Owner" : "You"}: ${m.text}`)
     .join("\n\n");
-  return `The conversation so far:\n\n${earlier}\n\nThe owner's new message:\n\n${question}`;
+  return `${where}The conversation so far:\n\n${earlier}\n\nThe owner's new message:\n\n${question}`;
 }

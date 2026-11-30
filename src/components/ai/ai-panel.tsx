@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { suggestionsSinceAction } from "@/app/(app)/goals/actions";
 import { GoalSuggestion } from "@/components/goals/suggestion-card";
 import type { AiEvent } from "@/server/ai-runner";
 import type { SuggestionCard } from "@/server/goals";
-import { ASK_EVENT } from "./ask-claude-button";
 import { Reply } from "./reply";
 
 type Turn = { role: "owner" | "assistant"; text: string; tools: string[]; error?: string; done: boolean; goals?: SuggestionCard[] };
@@ -24,7 +24,9 @@ const TOOL_LABELS: Record<string, string> = {
   suggest_goal: "Suggested a Goal",
 };
 
-const EXAMPLES = ["What's my Net worth?", "Where did my money go last month?", "Help me work out Goals that fit my finances."];
+const EXAMPLES = ["What's my Net worth?", "Where did my money go last month?", "Which Recurring charges cost me the most?"];
+/** On the Goals page the panel is mostly for working out Goals. */
+const GOAL_EXAMPLES = ["I want to make a new financial goal.", "Which Goal would help me most right now?", "How are my Goals going?"];
 
 /** The AI panel, on every page: ask Claude about the owner's data, with replies streamed in. */
 export function AiPanel() {
@@ -32,6 +34,9 @@ export function AiPanel() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
   const busy = turns.at(-1)?.done === false;
+  // Sent with each question, so Claude knows which page the owner has open.
+  const page = usePathname();
+  const examples = page.startsWith("/goals") ? GOAL_EXAMPLES : EXAMPLES;
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
 
@@ -56,7 +61,7 @@ export function AiPanel() {
       const res = await fetch("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: history.map(({ role, text }) => ({ role, text })) }),
+        body: JSON.stringify({ messages: history.map(({ role, text }) => ({ role, text })), page }),
       });
       if (!res.ok || !res.body) throw new Error(`The app couldn't start Claude (${res.status}).`);
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -84,17 +89,6 @@ export function AiPanel() {
       updateLast((t) => ({ ...t, error: (e as Error).message, done: true }));
     }
   }
-
-  // Other parts of the app (the Goals page) open the panel with a question already asked.
-  const askFromApp = useEffectEvent((question: string) => {
-    setOpen(true);
-    ask(question);
-  });
-  useEffect(() => {
-    const listen = (e: Event) => askFromApp(String((e as CustomEvent).detail ?? ""));
-    window.addEventListener(ASK_EVENT, listen);
-    return () => window.removeEventListener(ASK_EVENT, listen);
-  }, []);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -133,7 +127,7 @@ export function AiPanel() {
         {turns.length === 0 && (
           <div className="flex flex-col gap-2 text-zinc-600 dark:text-zinc-400">
             <p>Ask about your Accounts, spending, Recurring charges or Holdings. Claude reads your data and can&apos;t change anything. The one thing it can submit is a Suggested goal, which waits for your Accept.</p>
-            {EXAMPLES.map((q) => (
+            {examples.map((q) => (
               <button key={q} type="button" onClick={() => ask(q)} className="self-start rounded-full border border-zinc-300 px-3 py-1 text-left hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900">
                 {q}
               </button>
