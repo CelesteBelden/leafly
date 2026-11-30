@@ -4,21 +4,20 @@ import { BubbleChart } from "@/components/charts/bubble-chart";
 import { DonutChart, type Slice } from "@/components/charts/donut-chart";
 import { NetWorthChart } from "@/components/charts/net-worth-chart";
 import { NET_WORTH_SERIES } from "@/components/charts/net-worth-series";
-import { SankeyChart } from "@/components/charts/sankey-chart";
 import { TrendChart } from "@/components/charts/trend-chart";
 import { Term } from "@/components/glossary/term";
+import { AllocationDonut, HoldingBubbles } from "@/components/investments/portfolio-charts";
+import { CategoryBubbles, MonthFlow } from "@/components/spending/month-charts";
 import { Tile } from "@/components/tile";
 import { formatMoneyTile, type BalanceSummary } from "@/server/balances";
 import type { NetWorthPoint } from "@/server/net-worth";
-import { ASSET_CLASSES, type Portfolio } from "@/server/portfolio";
-import { monthLabel, monthRange, type MonthSummary } from "@/server/spending";
+import type { Portfolio } from "@/server/portfolio";
+import { monthLabel, type MonthSummary } from "@/server/spending";
 
 /** The Accounts a detail view breaks down, as the Dashboard already has them. */
 export type DetailAccount = { name: string; mask: string | null; type: string; currentBalance: string | null };
 
 const color = (key: (typeof NET_WORTH_SERIES)[number]["key"]) => NET_WORTH_SERIES.find((s) => s.key === key)!.color;
-/** Asset classes in palette order, so each keeps its colour wherever it appears. */
-const CLASS_COLORS = ["var(--viz-series)", "var(--viz-2)", "var(--viz-3)", "var(--viz-4)", "var(--viz-5)", "var(--viz-6)"];
 
 const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${formatMoneyTile(Math.abs(n))}`;
 const longDay = (d: string) =>
@@ -92,7 +91,6 @@ export function CashDetail({ accounts, points, month, today }: { accounts: Detai
   const cash = accounts.filter((a) => a.type === "depository");
   const thisMonth = month?.month === today.slice(0, 7);
   const when = month ? (thisMonth ? `So far in ${monthLabel(month.month)}` : `In ${monthLabel(month.month)}`) : "";
-  const range = month && monthRange(month.month);
   return (
     <Grid>
       {month && (
@@ -107,24 +105,9 @@ export function CashDetail({ accounts, points, month, today }: { accounts: Detai
           />
         </Stats>
       )}
-      {month && (month.income > 0 || month.spending > 0) && (
-        <Panel title="Where the money went" wide>
-          <p className="-mt-2 text-sm text-zinc-500">
-            {when}: income by <Term name="Category" /> on the left, spending on the right.
-            {month.cashFlow < 0 ? " Spending ran past income, so the rest came from savings." : ""}
-          </p>
-          <SankeyChart
-            sources={[
-              ...month.incomeSources.map((c) => ({ name: c.category, value: c.amount })),
-              ...(month.cashFlow < 0 ? [{ name: "From savings", value: -month.cashFlow }] : []),
-            ]}
-            uses={[
-              ...month.categories.map((c) => ({ name: c.category, value: c.amount })),
-              ...(month.cashFlow > 0 ? [{ name: "Kept", value: month.cashFlow }] : []),
-            ]}
-            middle={monthLabel(month.month)}
-            colors={{ Kept: "var(--viz-3)", "From savings": "var(--viz-other)" }}
-          />
+      {month && (
+        <Panel title={`Where the money went · ${when}`} wide>
+          <MonthFlow month={month} />
         </Panel>
       )}
       <Panel title={<>Cash by <Term name="Account" /></>}>
@@ -135,18 +118,10 @@ export function CashDetail({ accounts, points, month, today }: { accounts: Detai
         )}
       </Panel>
       <Panel title={<>Spending by <Term name="Category" /></>}>
-        {month && range && month.categories.length ? (
+        {month ? (
           <>
             <p className="-mt-2 text-sm text-zinc-500">{when}. Each bubble opens that Category&apos;s Transactions.</p>
-            <BubbleChart
-              parts={month.categories.map((c) => ({
-                name: c.category,
-                value: c.amount,
-                href: `/transactions?category=${encodeURIComponent(c.category)}&from=${range.from}&to=${range.to}`,
-              }))}
-              label="Category"
-              height={260}
-            />
+            <CategoryBubbles month={month} height={260} />
           </>
         ) : (
           <Empty>No spending recorded yet.</Empty>
@@ -160,26 +135,13 @@ export function CashDetail({ accounts, points, month, today }: { accounts: Detai
 }
 
 export function InvestmentsDetail({ p, points }: { p: Portfolio; points: NetWorthPoint[] }) {
-  const slices: Slice[] = [
-    ...p.classes.map((c) => ({ name: c.assetClass as string, value: c.value, color: CLASS_COLORS[ASSET_CLASSES.indexOf(c.assetClass)] })),
-    { name: "Funds not yet split", value: p.unsplitValue, color: "var(--viz-other)" },
-  ].filter((x) => x.value > 0);
-  // Each Holding once, at its full value, however its Fund is split across Asset classes.
-  const holdings = new Map<string, { name: string; value: number }>();
-  for (const h of [...p.classes.flatMap((c) => c.slices), ...p.unsplit]) {
-    holdings.set(`${h.accountId}:${h.securityId}`, { name: h.ticker ?? h.name ?? "Unnamed Security", value: h.value });
-  }
   return (
     <Grid>
       <Panel title={<Term name="Asset allocation" />}>
-        {slices.length ? <DonutChart slices={slices} total={p.total} label="Portfolio" /> : <Empty>No Holdings yet.</Empty>}
+        <AllocationDonut p={p} />
       </Panel>
       <Panel title={<><Term name="Holding">Holdings</Term> by value</>}>
-        {holdings.size ? (
-          <BubbleChart parts={[...holdings.values()]} label="Holding" height={260} />
-        ) : (
-          <Empty>No Holdings yet.</Empty>
-        )}
+        <HoldingBubbles p={p} height={260} />
       </Panel>
       <Panel title="Investments over time" wide>
         <Trend points={points} pick={(q) => q.investments} name="Investments" color={color("investments")} />

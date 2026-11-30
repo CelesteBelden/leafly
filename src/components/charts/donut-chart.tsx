@@ -1,16 +1,18 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { dollars, money, share } from "./format";
 
-export type Slice = { name: string; value: number; color: string };
+export type Slice = { name: string; value: number; color: string; href?: string };
 
 const R = 96; // outer radius, in the 200 × 200 viewBox
 const r = 62; // inner radius
 
 /** The path of one ring segment from angle `a` to `b` (radians, clockwise from 12 o'clock). */
 function arc(a: number, b: number): string {
-  const pt = (rad: number, t: number) => `${100 + rad * Math.sin(t)},${100 - rad * Math.cos(t)}`;
+  // Rounded: Node's and the browser's sin/cos can differ in the last digit, a hydration mismatch.
+  const pt = (rad: number, t: number) => `${(100 + rad * Math.sin(t)).toFixed(2)},${(100 - rad * Math.cos(t)).toFixed(2)}`;
   const large = b - a > Math.PI ? 1 : 0;
   return `M${pt(R, a)}A${R},${R} 0 ${large} 1 ${pt(R, b)}L${pt(r, b)}A${r},${r} 0 ${large} 0 ${pt(r, a)}Z`;
 }
@@ -64,7 +66,7 @@ export function DonutChart({ slices, total, label }: { slices: Slice[]; total: n
         {slices.map((s, i) => (
           <li
             key={s.name}
-            tabIndex={0}
+            tabIndex={s.href ? undefined : 0}
             className={`flex items-center gap-2 rounded px-2 py-1.5 outline-offset-2 ${active === i ? "bg-zinc-100 dark:bg-zinc-800" : ""}`}
             onPointerEnter={() => setActive(i)}
             onPointerLeave={() => setActive(null)}
@@ -72,7 +74,13 @@ export function DonutChart({ slices, total, label }: { slices: Slice[]; total: n
             onBlur={() => setActive(null)}
           >
             <span className="size-2.5 shrink-0 rounded-xs" style={{ background: s.color }} aria-hidden />
-            <span className="flex-1">{s.name}</span>
+            {s.href ? (
+              <Link href={s.href} className="flex-1 hover:underline">
+                {s.name}
+              </Link>
+            ) : (
+              <span className="flex-1">{s.name}</span>
+            )}
             <span className="tabular-nums">{money(s.value)}</span>
             <span className="w-14 text-right text-zinc-500 tabular-nums">{share(s.value, sum)}</span>
           </li>

@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { ColumnChart, type Column } from "@/components/charts/column-chart";
 import { Term } from "@/components/glossary/term";
+import { CategoryBubbles, MonthFlow } from "@/components/spending/month-charts";
 import { BudgetForm } from "@/components/budgets/budget-form";
 import { Tile } from "@/components/tile";
 import { formatMoney, formatMoneyTile } from "@/server/balances";
@@ -11,7 +12,7 @@ import { budgetProgress, listBudgets } from "@/server/budgets";
 import { categoryNames, loadRules } from "@/server/categories";
 import { getDb } from "@/server/db";
 import { plaidEnv, PlaidConfigError } from "@/server/plaid/client";
-import { monthLabel, monthlySpending, monthRange, type MonthSummary } from "@/server/spending";
+import { monthLabel, monthlySpending, type MonthSummary } from "@/server/spending";
 import { removeBudgetAction } from "./actions";
 
 export default function SpendingPage({ searchParams }: PageProps<"/spending">) {
@@ -60,8 +61,6 @@ async function SpendingView({ searchParams }: { searchParams: PageProps<"/spendi
     );
   }
   const m = months.find((x) => x.month === requested) ?? months.at(-1)!;
-  const range = monthRange(m.month);
-  const top = m.categories[0]?.amount ?? 0;
 
   return (
     <>
@@ -95,31 +94,13 @@ async function SpendingView({ searchParams }: { searchParams: PageProps<"/spendi
         <h2 className="text-xl font-semibold">
           Spending by <Term name="Category" /> in {monthLabel(m.month)}
         </h2>
-        {m.categories.length === 0 ? (
-          <p className="text-zinc-600 dark:text-zinc-400">No spending this month.</p>
-        ) : (
-          <ul className="flex flex-col gap-2 text-sm">
-            {m.categories.map((c) => (
-              <li key={c.category}>
-                <Link
-                  href={`/transactions?category=${encodeURIComponent(c.category)}&from=${range.from}&to=${range.to}`}
-                  className="group grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 rounded outline-offset-2 sm:grid-cols-[minmax(0,12rem)_1fr_auto]"
-                >
-                  <span className="truncate group-hover:underline" title={c.category}>
-                    {c.category}
-                  </span>
-                  <span className="h-4" aria-hidden>
-                    <span
-                      className="block h-full rounded-r-sm bg-viz-series group-hover:brightness-110"
-                      style={{ width: `${Math.max((c.amount / top) * 100, 0.5)}%` }}
-                    />
-                  </span>
-                  <span className="text-right tabular-nums">{formatMoney(c.amount)}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+        {m.categories.length > 0 && <p className="-mt-2 text-sm text-zinc-500">Each bubble opens that Category&apos;s Transactions.</p>}
+        <CategoryBubbles month={m} height={340} />
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-xl font-semibold">Where the money went in {monthLabel(m.month)}</h2>
+        <MonthFlow month={m} />
       </section>
 
       <Budgets month={m} env={env} />

@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { Reply } from "@/components/ai/reply";
 import { Term } from "@/components/glossary/term";
+import { AllocationDonut, HoldingBubbles } from "@/components/investments/portfolio-charts";
 import { GenerateProposal } from "@/components/proposals/generate-proposal";
 import { Tile } from "@/components/tile";
 import { formatMoney, formatMoneyTile } from "@/server/balances";
@@ -67,7 +68,7 @@ async function Investments({ searchParams }: { searchParams: PageProps<"/investm
         <GenerateProposal scope="portfolio" label="Rebalance whole portfolio" />
       </div>
 
-      <Allocation p={p} selected={selected} />
+      <Allocation p={p} />
       <p className="-mt-4 text-sm">
         <Link href="/investments/funds" className="text-emerald-700 underline dark:text-emerald-400">
           Funds and their Look-through allocations
@@ -381,49 +382,23 @@ function ViewLink({ href, current, children }: { href: string; current: boolean;
   );
 }
 
-/** Asset allocation as a bar list: one row per Asset class, its value and share printed beside its bar. */
-function Allocation({ p, selected }: { p: Portfolio; selected?: string }) {
-  const rows = [
-    ...p.classes.map((c) => ({ label: c.assetClass, value: c.value, href: `/investments?view=${assetClassSlug(c.assetClass)}` })),
-    ...(p.unsplit.length ? [{ label: "Funds not yet split", value: p.unsplitValue, href: undefined }] : []),
-  ];
-  const largest = Math.max(...rows.map((r) => r.value), 1);
+/** Asset allocation as a donut (each Asset class opens its view), beside every Holding as a bubble. */
+function Allocation({ p }: { p: Portfolio }) {
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-xl font-semibold">
-        <Term name="Asset allocation" />
-      </h2>
-      <table className="w-full max-w-3xl text-sm">
-        <thead className="sr-only">
-          <tr>
-            <th>Asset class</th>
-            <th>Bar</th>
-            <th>Value</th>
-            <th>Share of the Portfolio</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.label}>
-              <td className="py-1.5 pr-3 whitespace-nowrap">
-                {r.href ? (
-                  <Link href={r.href} className={`hover:underline ${r.label === selected ? "font-semibold" : ""}`}>
-                    {r.label}
-                  </Link>
-                ) : (
-                  <span className="text-zinc-600 dark:text-zinc-400">{r.label}</span>
-                )}
-              </td>
-              <td className="w-full py-1.5" aria-hidden>
-                <div className={`h-3 rounded-r-sm ${r.href ? "bg-viz-series" : "bg-viz-axis"}`} style={{ width: `${(r.value / largest) * 100}%` }} />
-              </td>
-              <td className="py-1.5 pl-3 text-right whitespace-nowrap tabular-nums">{formatMoney(r.value)}</td>
-              <td className="py-1.5 pl-3 text-right text-zinc-600 tabular-nums dark:text-zinc-400">{pct(r.value, p.total)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
+    <div className="grid gap-x-10 gap-y-8 md:grid-cols-2">
+      <section className="flex min-w-0 flex-col gap-3">
+        <h2 className="text-xl font-semibold">
+          <Term name="Asset allocation" />
+        </h2>
+        <AllocationDonut p={p} links />
+      </section>
+      <section className="flex min-w-0 flex-col gap-3">
+        <h2 className="text-xl font-semibold">
+          <Term name="Holding">Holdings</Term> by value
+        </h2>
+        <HoldingBubbles p={p} height={280} />
+      </section>
+    </div>
   );
 }
 
