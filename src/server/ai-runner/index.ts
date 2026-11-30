@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { WRITE_TOOLS } from "./write-tools";
 
 /**
  * The single entry point for all AI calls (docs/adr/0005, docs/adr/0009). Locally it starts
@@ -35,8 +36,7 @@ export interface AiRequest {
   chat?: boolean;
 }
 
-/** The tools only a chat run gets (docs/adr/0012). Each writes a suggestion or starts a run. */
-export const WRITE_TOOLS = ["suggest_goal", "suggest_rule", "draft_proposal", "look_up_funds", "write_lesson"] as const;
+export { WRITE_TOOLS };
 
 export interface AiResult {
   text: string;
