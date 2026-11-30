@@ -3,14 +3,18 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { NetWorthChart } from "@/components/charts/net-worth-chart";
 import { NET_WORTH_SERIES } from "@/components/charts/net-worth-series";
+import { MetricTiles } from "@/components/dashboard/metric-tiles";
 import { Term } from "@/components/glossary/term";
-import { Tile } from "@/components/tile";
 import { formatMoney, formatMoneyTile, isLiability, summarizeBalances } from "@/server/balances";
 import { listConnections } from "@/server/connections";
 import { getDb } from "@/server/db";
-import { dailyNetWorth, type NetWorthPoint } from "@/server/net-worth";
+import { confirmedAllocations } from "@/server/fund-facts";
+import { dailyNetWorth, localDate, type NetWorthPoint } from "@/server/net-worth";
 import { plaidEnv, PlaidConfigError } from "@/server/plaid/client";
+import { loadPortfolio } from "@/server/portfolio";
+import { monthlySpending } from "@/server/spending";
 import { listUnusual } from "@/server/unusual";
+import { CashDetail, InvestmentsDetail, NetWorthDetail, OwedDetail } from "./metric-details";
 import { markExpectedAction } from "./unusual-actions";
 
 export default function DashboardPage() {
@@ -143,23 +147,56 @@ async function Overview() {
       </p>
     );
   }
-  const s = summarizeBalances(list.flatMap((c) => c.accounts));
+  const accounts = list.flatMap((c) => c.accounts);
+  const s = summarizeBalances(accounts);
+  const [points, months, portfolio, unusual] = await Promise.all([
+    dailyNetWorth(db, env),
+    monthlySpending(db, env),
+    confirmedAllocations(db).then((a) => loadPortfolio(db, env, a)),
+    listUnusual(db, env),
+  ]);
   return (
     <>
-      <UnusualCharges list={await listUnusual(db, env)} />
+      <UnusualCharges list={unusual} />
 
-      <section aria-label="Totals" className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Tile label={<Term name="Net worth" />} value={formatMoneyTile(s.netWorth)} note="Assets minus what you owe" />
-        <Tile label="Cash" value={formatMoneyTile(s.cash)} note="Checking and savings" />
-        <Tile label="Investments" value={formatMoneyTile(s.investments)} note="Brokerage, 401(k), HSA" />
-        <Tile
-          label="Owed"
-          value={formatMoneyTile(s.liabilities)}
-          note={s.loans > 0 ? "Credit cards and loans" : "Credit cards"}
-        />
-      </section>
+      <MetricTiles
+        metrics={[
+          {
+            key: "net-worth",
+            name: "Net worth",
+            label: <Term name="Net worth" />,
+            value: formatMoneyTile(s.netWorth),
+            note: "Assets minus what you owe",
+            detail: <NetWorthDetail s={s} points={points} />,
+          },
+          {
+            key: "cash",
+            name: "Cash",
+            label: "Cash",
+            value: formatMoneyTile(s.cash),
+            note: "Checking and savings",
+            detail: <CashDetail accounts={accounts} points={points} month={months.at(-1)} today={localDate(new Date())} />,
+          },
+          {
+            key: "investments",
+            name: "Investments",
+            label: "Investments",
+            value: formatMoneyTile(s.investments),
+            note: "Brokerage, 401(k), HSA",
+            detail: <InvestmentsDetail p={portfolio} points={points} />,
+          },
+          {
+            key: "owed",
+            name: "Owed",
+            label: "Owed",
+            value: formatMoneyTile(s.liabilities),
+            note: s.loans > 0 ? "Credit cards and loans" : "Credit cards",
+            detail: <OwedDetail s={s} accounts={accounts} points={points} />,
+          },
+        ]}
+      />
 
-      <NetWorthOverTime points={await dailyNetWorth(db, env)} />
+      <NetWorthOverTime points={points} />
 
       <section className="flex flex-col gap-6">
         <h2 className="text-xl font-semibold">

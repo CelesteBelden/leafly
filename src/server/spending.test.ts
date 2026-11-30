@@ -47,6 +47,10 @@ test("splits money out (spending, by Category) from money in (income), and Cash 
   expect(m).toEqual({
     month: "2026-11",
     income: 3020,
+    incomeSources: [
+      { category: "Income", amount: 3000 },
+      { category: "Food and drink", amount: 20 },
+    ],
     spending: 565.74,
     cashFlow: 2454.26,
     categories: [

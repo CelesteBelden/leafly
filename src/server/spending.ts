@@ -20,6 +20,8 @@ export type MonthSummary = {
   /** YYYY-MM */
   month: string;
   income: number;
+  /** Income per Category, largest first. */
+  incomeSources: { category: string; amount: number }[];
   spending: number;
   /** Income minus spending (see GLOSSARY.md). */
   cashFlow: number;
@@ -53,13 +55,15 @@ export async function monthlySpending(db: Db, env: string): Promise<MonthSummary
     .where(and(eq(connections.plaidEnv, env), isNull(transactions.removedAt), inArray(accounts.type, ["depository", "credit"])))
     .groupBy(month, transactions.category, transactions.plaidCategoryDetailed);
 
-  const byMonth = new Map<string, { income: number; byCategory: Map<string, number> }>();
+  const byMonth = new Map<string, { income: number; byIncome: Map<string, number>; byCategory: Map<string, number> }>();
   for (const r of rows) {
     if (isTransfer(r.category, r.detailed)) continue;
-    const m = byMonth.get(r.month) ?? { income: 0, byCategory: new Map() };
+    const m = byMonth.get(r.month) ?? { income: 0, byIncome: new Map(), byCategory: new Map() };
     byMonth.set(r.month, m);
     m.income += Number(r.in);
     const name = r.category ?? "Uncategorized";
+    const into = Number(r.in);
+    if (into > 0) m.byIncome.set(name, (m.byIncome.get(name) ?? 0) + into);
     const out = Number(r.out);
     if (out > 0) m.byCategory.set(name, (m.byCategory.get(name) ?? 0) + out);
   }
@@ -69,12 +73,12 @@ export async function monthlySpending(db: Db, env: string): Promise<MonthSummary
   const result: MonthSummary[] = [];
   for (let m = keys[0]; m <= keys.at(-1)!; m = nextMonth(m)) {
     const s = byMonth.get(m);
-    const categories = [...(s?.byCategory ?? [])]
-      .map(([category, amount]) => ({ category, amount: cents(amount) }))
-      .sort((a, b) => b.amount - a.amount);
+    const byAmount = (map?: Map<string, number>) =>
+      [...(map ?? [])].map(([category, amount]) => ({ category, amount: cents(amount) })).sort((a, b) => b.amount - a.amount);
+    const categories = byAmount(s?.byCategory);
     const spending = cents(categories.reduce((t, c) => t + c.amount, 0));
     const income = cents(s?.income ?? 0);
-    result.push({ month: m, income, spending, cashFlow: cents(income - spending), categories });
+    result.push({ month: m, income, incomeSources: byAmount(s?.byIncome), spending, cashFlow: cents(income - spending), categories });
   }
   return result;
 }
