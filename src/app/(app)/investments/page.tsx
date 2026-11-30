@@ -395,6 +395,8 @@ function ViewLink({ href, current, children }: { href: string; current: boolean;
   return (
     <Link
       href={href}
+      // Switching views changes only the page below, so keep the owner's place on it.
+      scroll={false}
       aria-current={current ? "page" : undefined}
       className={`rounded-full border px-3 py-1 ${current ? "border-emerald-700 bg-emerald-700 text-white" : "border-zinc-300 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"}`}
     >
