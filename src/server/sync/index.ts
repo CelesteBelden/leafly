@@ -11,6 +11,7 @@ import { categorizeAll } from "../categories";
 import { recordSnapshot } from "../net-worth";
 import { flagUnusual } from "../unusual";
 import { reconcile } from "../reconciliation";
+import { checkGoals } from "../goals";
 import { connections, plaidPayloads, transactions } from "../db/schema";
 import type { Db } from "../db";
 import type { Plaid } from "../plaid/client";
@@ -71,6 +72,11 @@ export function syncAll(deps: Deps): Promise<ConnectionSyncResult[]> {
       await reconcile(deps.db, envOf(deps), deps.now?.() ?? new Date());
     } catch (e) {
       console.error("Proposals weren't reconciled:", e instanceof Error ? e.message : e);
+    }
+    try {
+      await checkGoals(deps.db, envOf(deps), deps.now?.() ?? new Date());
+    } catch (e) {
+      console.error("Goals weren't checked:", e instanceof Error ? e.message : e);
     }
     return results;
   });

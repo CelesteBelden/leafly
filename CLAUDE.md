@@ -10,7 +10,7 @@ A local personal-finance app for one owner. It syncs bank and investment data th
 
 ## Guardrails
 
-- **Claude proposes, the owner decides** ([ADR-0002](docs/adr/0002-claude-proposes-the-owner-decides.md)). Every tool exposed to the in-app AI either reads data or writes a Proposal or a suggested Policy revision. Placing Orders, changing the IPS, and adding or removing Connections run only in app code, behind the PIN.
+- **Claude proposes, the owner decides** ([ADR-0002](docs/adr/0002-claude-proposes-the-owner-decides.md)). Every tool exposed to the in-app AI either reads data or writes a Proposal, a suggested Policy revision, or a Suggested goal ([ADR-0011](docs/adr/0011-claude-suggests-goals-the-owner-accepts-them.md)). Placing Orders, changing the IPS, and adding or removing Connections run only in app code, behind the PIN.
 - **The repo is public; personal data stays in `data/`** ([ADR-0007](docs/adr/0007-personal-data-lives-outside-the-repo.md)). Commit only Plaid sandbox data and `*.example` files. If gitleaks blocks a commit, remove the secret; leave the hook in place.
 - **History is append-only** ([ADR-0006](docs/adr/0006-financial-history-is-append-only.md)). Mark financial records as removed and keep the raw Plaid payloads.
 - **Swappable modules:** reach the database, AI runner, secret store and scheduler only through their interfaces, so a cloud deployment stays a swap (see "Swappable modules" in the plan).

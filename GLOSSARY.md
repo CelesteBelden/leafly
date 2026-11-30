@@ -191,6 +191,26 @@ A Proposal past the end of the next trading day after it was made, when its pric
 **Unmatched approval**:
 An Approval with no matching Fill found within 3 trading days.
 
+## Goals
+
+**Goal**:
+A target for one measure of the owner's finances, such as the balance of chosen Accounts, an amount owed, or Net worth, with an optional Target date. Leafly tracks its progress from synced data.
+_Avoid_: objective, milestone
+
+**Suggested goal**:
+A Goal Claude drafted from the owner's own numbers. Leafly tracks it only once the owner accepts it.
+
+**Target date**:
+The date by which a Goal should be reached.
+_Avoid_: deadline
+
+**Emergency fund**:
+Cash set aside for unexpected costs, such as losing a job or a large repair, measured by how many months of spending it would cover.
+_Avoid_: rainy-day fund
+
+**Savings rate**:
+The share of income kept rather than spent over a period: Cash flow divided by income.
+
 ## Learning
 
 **Concept card**:

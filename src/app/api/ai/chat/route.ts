@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   const messages = parseChat(await request.json().catch(() => null));
   if (!messages) return new Response("Bad request", { status: 400 });
 
-  const events = getAiRunner().stream({ prompt: chatPrompt(messages) })[Symbol.asyncIterator]();
+  const events = getAiRunner().stream({ prompt: chatPrompt(messages), goals: true })[Symbol.asyncIterator]();
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {

@@ -7,7 +7,7 @@ import { createInterface } from "node:readline";
 
 /**
  * The single entry point for all AI calls (docs/adr/0005, docs/adr/0009). Locally it starts
- * `claude -p` with every built-in tool off and only Leafly's read-only tools, served by the
+ * `claude -p` with every built-in tool off and only Leafly's tools, served by the
  * app at /api/mcp behind a token issued for that one run. In the cloud the Claude Agent SDK
  * takes its place.
  */
@@ -27,6 +27,11 @@ export interface AiRequest {
    * Leafly's tools, so the prompt must hold only public facts, never the owner's data.
    */
   web?: boolean;
+  /**
+   * The AI panel's chat may submit Suggested goals (docs/adr/0011). Every other run only reads,
+   * so a Transaction's description can't steer a Lesson into suggesting one.
+   */
+  goals?: boolean;
 }
 
 export interface AiResult {
@@ -55,6 +60,8 @@ Write replies in Markdown. Never write HTML. The app draws two kinds of code blo
 
 Leafly is a learning and analysis tool, not financial advice. The app shows that note under every reply, so you needn't repeat it.
 
+Goals: when the owner wants to work out Goals, look at their Balances, spending, Cash flow, amounts owed and existing Goals (get_goals) first, then ask what matters to them and by when. Fit each target and Target date to their own figures, such as their real monthly spending or what their Cash flow can carry, rather than industry rules of thumb; if you mention a common rule, say how their numbers differ from it. Show the arithmetic. Once the owner agrees to a Goal, submit it with suggest_goal, one call per Goal. It becomes a Suggested goal that the owner accepts or rejects in the app, so tell them it's waiting for their Accept; never say it's set. If suggest_goal returns an error, fix the Goal and try again.
+
 ${TEACHING}`;
 
 /** For `web` runs, which see no owner data. */
@@ -74,7 +81,7 @@ export function isRunAuthorized(authorization: string | null): boolean {
 }
 
 /** The `claude -p` arguments for one run. The prompt goes in on stdin. */
-export function claudeArgs(mcpUrl: string, token: string, schema?: object, web = false): string[] {
+export function claudeArgs(mcpUrl: string, token: string, schema?: object, web = false, goals = false): string[] {
   const mcpConfig = web
     ? { mcpServers: {} } // a web run never reaches the owner's data
     : { mcpServers: { leafly: { type: "http", url: mcpUrl, headers: { Authorization: `Bearer ${token}` } } } };
@@ -86,6 +93,7 @@ export function claudeArgs(mcpUrl: string, token: string, schema?: object, web =
     "--tools", tools, // no Bash or files ever; the web only for a web run
     "--strict-mcp-config", "--mcp-config", JSON.stringify(mcpConfig), // only Leafly's server, if any
     "--allowedTools", web ? tools : "mcp__leafly__*",
+    ...(web || goals ? [] : ["--disallowedTools", "mcp__leafly__suggest_goal"]),
     "--setting-sources", "", // none of the owner's settings, hooks or CLAUDE.md files
     "--no-session-persistence",
     "--disable-slash-commands",
@@ -120,7 +128,7 @@ export function eventsFrom(line: string, state: { sentText: boolean }): AiEvent[
   return [];
 }
 
-async function* streamClaude({ prompt, schema, web = false }: AiRequest): AsyncGenerator<AiEvent> {
+async function* streamClaude({ prompt, schema, web = false, goals = false }: AiRequest): AsyncGenerator<AiEvent> {
   const token = randomBytes(32).toString("base64url");
   const mcpUrl = `http://127.0.0.1:${process.env.PORT ?? 3000}/api/mcp`;
   // An empty folder, so no project files or CLAUDE.md are picked up.
@@ -131,7 +139,7 @@ async function* streamClaude({ prompt, schema, web = false }: AiRequest): AsyncG
   for (const k of Object.keys(env)) if (k.startsWith("PLAID_")) delete env[k];
 
   if (!web) runTokens.add(token);
-  const child = spawn("claude", claudeArgs(mcpUrl, token, schema, web), { cwd, env, stdio: "pipe", windowsHide: true });
+  const child = spawn("claude", claudeArgs(mcpUrl, token, schema, web, goals), { cwd, env, stdio: "pipe", windowsHide: true });
   const timer = setTimeout(() => child.kill(), RUN_TIMEOUT_MS);
   let stderr = "";
   child.stderr.on("data", (d) => (stderr += d));
