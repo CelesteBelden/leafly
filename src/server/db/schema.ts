@@ -435,3 +435,50 @@ export const budgets = pgTable(
   },
   (t) => [primaryKey({ columns: [t.plaidEnv, t.category] })],
 );
+
+/**
+ * A Goal (GLOSSARY.md): one measure from goals.ts's MEASURES, a target and an optional Target
+ * date. Claude can only add one as "suggested" (docs/adr/0011); the owner's Accept starts it.
+ * Never deleted: a rejected or stopped Goal keeps its row and its status.
+ */
+export const goals = pgTable("goals", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  plaidEnv: text("plaid_env").notNull(),
+  name: text("name").notNull(),
+  /** A key of goals.ts's MEASURES, such as "balance" or "savings_rate". */
+  measure: text("measure").notNull(),
+  /** Account ids, for the measures that use chosen Accounts. */
+  accountIds: jsonb("account_ids").$type<string[]>().notNull().default([]),
+  /** The Category, for "category_spending". */
+  category: text("category"),
+  /** How many full months an averaged measure covers. */
+  months: integer("months"),
+  target: numeric("target", { precision: 19, scale: 4 }).notNull(),
+  targetDate: date("target_date"),
+  /** Why this Goal, as plain text: Claude's reasoning from the owner's numbers, or the owner's note. */
+  reason: text("reason").notNull().default(""),
+  /** "claude" or "owner". */
+  source: text("source").notNull(),
+  /** "suggested", "active", "rejected" or "stopped". A reached Goal is active with achievedAt set. */
+  status: text("status").notNull(),
+  /** The measure's value when the owner started the Goal; progress runs from here. */
+  startValue: numeric("start_value", { precision: 19, scale: 4 }),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  achievedAt: timestamp("achieved_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+});
+
+/** An active Goal's value, recorded after each Sync. Append-only, like netWorthSnapshots. */
+export const goalProgress = pgTable(
+  "goal_progress",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    goalId: bigint("goal_id", { mode: "number" }).notNull().references(() => goals.id),
+    /** The owner's local date. */
+    date: date("date").notNull(),
+    value: numeric("value", { precision: 19, scale: 4 }).notNull(),
+    takenAt: timestamp("taken_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("goal_progress_goal_date_idx").on(t.goalId, t.date, t.takenAt)],
+);

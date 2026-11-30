@@ -7,6 +7,7 @@ import type { Db } from "../db";
 import { accounts, connections, holdings, securities } from "../db/schema";
 import { concentration, fundCosts } from "../costs";
 import { confirmedAllocations, listFunds } from "../fund-facts";
+import { formatMeasure, GoalError, listGoals, MEASURE_KEYS, MEASURES, suggestGoal } from "../goals";
 import { drift, ipsFile, IpsError, loadIps } from "../ips";
 import { dailyNetWorth, localDate } from "../net-worth";
 import { loadPortfolio } from "../portfolio";
@@ -16,7 +17,8 @@ import { listTransactions, parseFilters } from "../transactions";
 
 /**
  * Leafly's tools for Claude, served over MCP by /api/mcp (docs/adr/0009). Every tool only
- * reads (docs/adr/0002). Masking (docs/adr/0005): account masks, official names and any
+ * reads (docs/adr/0002), except suggest_goal, which only writes a Suggested goal for the owner
+ * to accept (docs/adr/0011). Masking (docs/adr/0005): account masks, official names and any
  * personal identity data never leave; amounts, merchant names and Account names may.
  */
 
@@ -240,6 +242,70 @@ export function createToolServer(db: Db, env: string, now = new Date(), ipsPath 
           assetClassesAboveCeiling: k.assetClasses.map((a) => ({ assetClass: a.assetClass, percent: pc(a.share), ceilingPercent: pc(a.ceiling) })),
         },
       });
+    },
+  );
+
+  server.registerTool(
+    "get_goals",
+    {
+      description:
+        "The owner's Goals: tracked ones (with the value now, the value when each started, progress as a percentage, whether it's reached, whether it's on track for its Target date, and the change still needed each month) and Suggested goals not yet decided.",
+      annotations: readOnly,
+    },
+    async () =>
+      json(
+        (await listGoals(db, env, now)).map((g) => ({
+          id: g.id,
+          status: g.status === "suggested" ? "suggested, waiting for the owner" : g.progress.reached ? "reached" : "tracking",
+          name: g.name,
+          measure: g.measure,
+          measures: g.description,
+          target: formatMeasure(g.measure, g.target),
+          targetDate: g.targetDate,
+          now: formatMeasure(g.measure, g.progress.value),
+          ...(g.status === "active" && {
+            atStart: formatMeasure(g.measure, g.startValue),
+            startedOn: g.startedAt && localDate(g.startedAt),
+            progressPercent: g.progress.fraction === null ? null : Math.round(g.progress.fraction * 100),
+            onTrack: g.progress.onTrack,
+            pastTargetDate: g.progress.pastTargetDate,
+            neededEachMonth: g.progress.perMonth,
+          }),
+          reason: g.reason,
+        })),
+      ),
+  );
+
+  server.registerTool(
+    "suggest_goal",
+    {
+      description: [
+        "Submits one Goal the owner has agreed to in this conversation, as a Suggested goal. It's tracked only once the owner accepts it in the app, so say it's waiting for their Accept; never say it's been set.",
+        "Base the target and Target date on the owner's own numbers from the other tools, not on generic rules of thumb.",
+        "Measures:",
+        ...MEASURE_KEYS.map((k) => `- ${k}: ${MEASURES[k].help}${"months" in MEASURES[k] ? `, averaged over \`months\` full months (default ${MEASURES[k].months})` : ""}.`),
+        "Units of `target`: US dollars, except emergency_fund in months of spending and savings_rate in percent (20 means 20%).",
+      ].join("\n"),
+      inputSchema: {
+        name: z.string().max(80).describe('Short, in the owner\'s words, such as "Pay off the Card"'),
+        measure: z.enum(MEASURE_KEYS),
+        accountIds: z.array(z.string()).optional().describe("Account ids from get_balances, for balance, debt and emergency_fund"),
+        category: z.string().optional().describe("For category_spending: a Category get_spending shows"),
+        months: z.number().int().min(1).max(12).optional().describe("Full months to average over, for the averaged measures"),
+        target: z.number(),
+        targetDate: DATE.optional().describe("When it should be reached, after today"),
+        reason: z.string().max(2000).describe("Why this Goal and this target, citing the owner's own figures. Plain text, shown to the owner."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async (a) => {
+      try {
+        const { id, currentValue } = await suggestGoal(db, env, a, now);
+        return json({ suggestedGoalId: id, currentValue, status: "Waiting for the owner to accept or reject it in the app." });
+      } catch (e) {
+        if (!(e instanceof GoalError)) throw e;
+        return { isError: true, content: [{ type: "text" as const, text: e.message }] };
+      }
     },
   );
 

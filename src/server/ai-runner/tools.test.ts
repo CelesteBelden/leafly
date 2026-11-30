@@ -50,12 +50,24 @@ const call = async (name: string, args: Record<string, unknown> = {}) => {
   return JSON.parse((r.content as { text: string }[])[0].text);
 };
 
-test("every tool is read-only", async () => {
+test("every tool is read-only except suggest_goal (docs/adr/0011)", async () => {
   const { tools } = await client.listTools();
   expect(tools.map((t) => t.name).sort()).toEqual([
-    "get_asset_allocation", "get_balances", "get_costs_and_concentration", "get_holdings", "get_net_worth_history", "get_recurring_charges", "get_spending", "list_transactions",
+    "get_asset_allocation", "get_balances", "get_costs_and_concentration", "get_goals", "get_holdings", "get_net_worth_history", "get_recurring_charges", "get_spending", "list_transactions", "suggest_goal",
   ]);
-  for (const t of tools) expect(t.annotations?.readOnlyHint).toBe(true);
+  for (const t of tools) expect(t.annotations?.readOnlyHint, t.name).toBe(t.name !== "suggest_goal");
+});
+
+test("suggest_goal stores only a Suggested goal, and explains what it can't accept", async () => {
+  const bad = await client.callTool({ name: "suggest_goal", arguments: { name: "Save", measure: "balance", accountIds: ["card"], target: 500, reason: "" } });
+  expect(bad.isError).toBe(true);
+  expect((bad.content as { text: string }[])[0].text).toMatch(/Card isn't a bank or investment Account/);
+
+  const r = await call("suggest_goal", { name: "Pay off the Card", measure: "debt", accountIds: ["card"], target: 0, targetDate: "2027-03-01", reason: "You owe $200." });
+  expect(r).toMatchObject({ currentValue: "$200.00", status: expect.stringMatching(/Waiting for the owner/) });
+  expect(await call("get_goals")).toEqual([
+    expect.objectContaining({ id: r.suggestedGoalId, status: "suggested, waiting for the owner", name: "Pay off the Card", measures: "Amount owed on Card", target: "$0.00", now: "$200.00" }),
+  ]);
 });
 
 test("balances total one environment and never send masks or official names", async () => {
@@ -84,6 +96,9 @@ test("the CLI runs with no built-in tools and only Leafly's server, and the endp
   expect(args[args.indexOf("--tools") + 1]).toBe("");
   expect(args).toContain("--strict-mcp-config");
   expect(args[args.indexOf("--allowedTools") + 1]).toBe("mcp__leafly__*");
+  // Only the AI panel's chat may suggest Goals.
+  expect(args[args.indexOf("--disallowedTools") + 1]).toBe("mcp__leafly__suggest_goal");
+  expect(claudeArgs("http://127.0.0.1:3000/api/mcp", "tok", undefined, false, true)).not.toContain("--disallowedTools");
   expect(JSON.parse(args[args.indexOf("--mcp-config") + 1]).mcpServers.leafly.headers.Authorization).toBe("Bearer tok");
   expect(isRunAuthorized("Bearer tok")).toBe(false);
   expect(isRunAuthorized(null)).toBe(false);

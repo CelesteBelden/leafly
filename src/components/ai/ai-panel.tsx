@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { suggestionsSinceAction } from "@/app/(app)/goals/actions";
+import { GoalSuggestion } from "@/components/goals/suggestion-card";
 import type { AiEvent } from "@/server/ai-runner";
+import type { SuggestionCard } from "@/server/goals";
+import { ASK_EVENT } from "./ask-claude-button";
 import { Reply } from "./reply";
 
-type Turn = { role: "owner" | "assistant"; text: string; tools: string[]; error?: string; done: boolean };
+type Turn = { role: "owner" | "assistant"; text: string; tools: string[]; error?: string; done: boolean; goals?: SuggestionCard[] };
 
 /** What each Leafly tool (src/server/ai-runner/tools.ts) is called in the panel. */
 const TOOL_LABELS: Record<string, string> = {
@@ -16,9 +20,11 @@ const TOOL_LABELS: Record<string, string> = {
   list_transactions: "Transactions",
   get_asset_allocation: "Asset allocation",
   get_costs_and_concentration: "Expense ratios and Concentration risk",
+  get_goals: "Goals",
+  suggest_goal: "Suggested a Goal",
 };
 
-const EXAMPLES = ["What's my Net worth?", "Where did my money go last month?", "Which Recurring charges cost me the most?"];
+const EXAMPLES = ["What's my Net worth?", "Where did my money go last month?", "Help me work out Goals that fit my finances."];
 
 /** The AI panel, on every page: ask Claude about the owner's data, with replies streamed in. */
 export function AiPanel() {
@@ -44,6 +50,8 @@ export function AiPanel() {
     const history = [...turns.filter((t) => t.text), { role: "owner" as const, text: question }];
     setTurns([...turns, { role: "owner", text: question, tools: [], done: true }, { role: "assistant", text: "", tools: [], done: false }]);
     setDraft("");
+    const startedAt = new Date().toISOString();
+    let suggested = false;
     try {
       const res = await fetch("/api/ai/chat", {
         method: "POST",
@@ -60,6 +68,7 @@ export function AiPanel() {
         buffer = lines.pop()!;
         for (const line of lines.filter(Boolean)) {
           const e = JSON.parse(line) as AiEvent;
+          if (e.type === "tool" && e.name === "suggest_goal") suggested = true;
           updateLast((t) =>
             e.type === "text" ? { ...t, text: t.text + e.text }
             : e.type === "tool" ? { ...t, tools: t.tools.includes(e.name) ? t.tools : [...t.tools, e.name] }
@@ -68,11 +77,24 @@ export function AiPanel() {
           );
         }
       }
-      updateLast((t) => ({ ...t, done: true }));
+      // Suggested goals Claude submitted in this reply, for the owner to accept or reject here.
+      const goals = suggested ? await suggestionsSinceAction(startedAt) : [];
+      updateLast((t) => ({ ...t, done: true, goals }));
     } catch (e) {
       updateLast((t) => ({ ...t, error: (e as Error).message, done: true }));
     }
   }
+
+  // Other parts of the app (the Goals page) open the panel with a question already asked.
+  const askFromApp = useEffectEvent((question: string) => {
+    setOpen(true);
+    ask(question);
+  });
+  useEffect(() => {
+    const listen = (e: Event) => askFromApp(String((e as CustomEvent).detail ?? ""));
+    window.addEventListener(ASK_EVENT, listen);
+    return () => window.removeEventListener(ASK_EVENT, listen);
+  }, []);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -110,7 +132,7 @@ export function AiPanel() {
       <div ref={log} className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 py-4 text-sm">
         {turns.length === 0 && (
           <div className="flex flex-col gap-2 text-zinc-600 dark:text-zinc-400">
-            <p>Ask about your Accounts, spending, Recurring charges or Holdings. Claude reads your data and can&apos;t change anything.</p>
+            <p>Ask about your Accounts, spending, Recurring charges or Holdings. Claude reads your data and can&apos;t change anything. The one thing it can submit is a Suggested goal, which waits for your Accept.</p>
             {EXAMPLES.map((q) => (
               <button key={q} type="button" onClick={() => ask(q)} className="self-start rounded-full border border-zinc-300 px-3 py-1 text-left hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900">
                 {q}
@@ -130,6 +152,7 @@ export function AiPanel() {
               )}
               {t.text ? <Reply text={t.text} done={t.done} /> : !t.done && <p className="text-zinc-500">Thinking…</p>}
               {t.error && <p className="text-red-700 dark:text-red-400">{t.error}</p>}
+              {t.goals?.map((g) => <GoalSuggestion key={g.id} card={g} inPanel />)}
               <p className="text-xs text-zinc-500">Not financial advice.</p>
             </div>
           ),

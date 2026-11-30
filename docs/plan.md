@@ -71,6 +71,12 @@ Each of these sits behind one interface so the cloud version is a swap, not a re
 - A Proposal expires at the end of the next trading day.
 - An Approval with no Fill found within 3 trading days is flagged as an Unmatched approval.
 
+**Goals**
+- A Goal measures one thing Leafly computes from synced data: the balance of chosen Accounts, an amount owed, Net worth, Portfolio value, Emergency fund months, Cash flow, Savings rate, or spending in a Category. Its target and Target date are free.
+- Progress runs from the value when the Goal started. With a Target date, the Goals page says whether it's on track and how much a month is still needed.
+- After each Sync, each active Goal's value is recorded and reached Goals are marked.
+- In the AI panel Claude works Goals out from the owner's own numbers, not industry rules of thumb, and submits each agreed one as a Suggested goal. The owner accepts or rejects it; no PIN is needed, because a Goal never moves money ([ADR-0011](adr/0011-claude-suggests-goals-the-owner-accepts-them.md)).
+
 **Learning**
 - Concept cards appear the first time a term is met.
 - Every Lesson follows the same layout: TL;DR, an explain-like-I'm-5 analogy, a diagram, the owner's own numbers, and a three-question Knowledge check generated from real data.
@@ -86,7 +92,8 @@ Each of these sits behind one interface so the cloud version is a swap, not a re
 4. **Investments tab.** Asset class views, Look-through allocations, Drift, Expense ratios, Concentration risk, the IPS, and the Strategy explorer.
 5. **Proposals and Approval.** Generate proposal, Rebalance whole portfolio, PIN Approval, Order tickets, Reconciliation, expiry, and Policy revisions.
 6. **Budgets and tax ideas.** Budgets per Category, and tax-aware ideas such as harvesting losses to offset gains.
-7. **Later.** Deployment to Vercel and Neon. One-tap Approval if a personal brokerage account is opened at a broker with a trading API.
+7. **Goals.** A Goals page tracking each Goal from synced data, and Suggested goals from the AI panel.
+8. **Later.** Deployment to Vercel and Neon. One-tap Approval if a personal brokerage account is opened at a broker with a trading API.
 
 ## Research findings
 
