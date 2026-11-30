@@ -6,7 +6,7 @@ import { accessTokenSecret, type Deps } from "../connections";
 import type { Plaid } from "../plaid/client";
 import type { Scheduler } from "../scheduler";
 import type { SecretStore } from "../secret-store";
-import { startHourlySync, syncEverything, syncIfStale } from "./schedule";
+import { refreshInvestments, startHourlySync, syncEverything, syncIfStale } from "./schedule";
 
 class MemorySecrets implements SecretStore {
   map = new Map<string, string>();
@@ -39,6 +39,33 @@ beforeEach(async () => {
   await secrets.set(accessTokenSecret(CONN), "access-sandbox-s");
 });
 const depsAt = (plaid: object, iso: string): Deps => ({ db, plaid: plaid as unknown as Plaid, secrets, env: "sandbox", now: () => new Date(iso) });
+
+describe("refreshInvestments", () => {
+  test("asks only investment Connections for fresh data, and reports one that can't", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const BRK = "00000000-0000-4000-8000-0000000000cc";
+    const OLD = "00000000-0000-4000-8000-0000000000dd";
+    await db.insert(connections).values([
+      { id: BRK, plaidItemId: "item-b", institutionId: "ins_12", institutionName: "Fidelity", kind: "investment", plaidEnv: "sandbox" },
+      { id: OLD, plaidItemId: "item-o", institutionId: "ins_13", institutionName: "Gone", kind: "investment", plaidEnv: "sandbox", removedAt: new Date() },
+    ]);
+    await secrets.set(accessTokenSecret(BRK), "access-sandbox-b");
+    const refresh = vi.fn(async () => ({}));
+    const d = depsAt({ ...fakePlaid(), investments: { refresh } }, "2026-11-28T12:00:00Z");
+    expect(await refreshInvestments(d)).toEqual([{ institutionName: "Fidelity", ok: true }]);
+    expect(refresh).toHaveBeenCalledExactlyOnceWith({ access_token: "access-sandbox-b" });
+
+    refresh.mockRejectedValueOnce(plaidError("PRODUCTS_NOT_SUPPORTED"));
+    expect(await refreshInvestments(d)).toEqual([{ institutionName: "Fidelity", ok: false, code: "PRODUCTS_NOT_SUPPORTED" }]);
+    warn.mockRestore();
+  });
+
+  test("the hourly Sync never asks for it", async () => {
+    const refresh = vi.fn(async () => ({}));
+    await syncEverything(depsAt({ ...fakePlaid(), investments: { refresh } }, "2026-11-28T12:00:00Z"));
+    expect(refresh).not.toHaveBeenCalled();
+  });
+});
 
 describe("syncEverything", () => {
   test("syncs, then asks Plaid to refresh each bank for the next Sync", async () => {
