@@ -19,9 +19,18 @@ type AccountOption = { id: string; name: string };
 
 const UNIT_LABEL = { money: "($)", months: "(months of spending)", percent: "(%)" };
 
-/** Adds a Goal by hand. The fields follow the chosen measure: Accounts, a Category, or months to average over. */
-export function GoalForm({ measures, accounts, categories }: { measures: MeasureOption[]; accounts: Record<"assets" | "liabilities" | "cash", AccountOption[]>; categories: string[] }) {
-  const [state, action, pending] = useActionState<GoalFormState, FormData>(addGoalAction, { status: "idle" });
+export type GoalFormProps = { measures: MeasureOption[]; accounts: Record<"assets" | "liabilities" | "cash", AccountOption[]>; categories: string[] };
+
+/**
+ * Adds a Goal by hand. The fields follow the chosen measure: Accounts, a Category, or months to
+ * average over. `onAdded` runs once the Goal is saved.
+ */
+export function GoalForm({ measures, accounts, categories, onAdded }: GoalFormProps & { onAdded?: () => void }) {
+  const [state, action, pending] = useActionState<GoalFormState, FormData>(async (prev, f) => {
+    const next = await addGoalAction(prev, f);
+    if (next.status === "ok") onAdded?.();
+    return next;
+  }, { status: "idle" });
   const [key, setKey] = useState(measures[0].key);
   const m = measures.find((x) => x.key === key)!;
   return (
