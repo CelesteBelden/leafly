@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, type KeyboardEvent, type PointerEvent } from "react";
-import { day, money, TOOLTIP } from "./format";
+import { useId, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { day, money, svgId, TOOLTIP } from "./format";
 import { axisMoney, niceScale } from "./scale";
 
 export type TrendPoint = { date: string; value: number };
@@ -12,6 +12,7 @@ export type TrendPoint = { date: string; value: number };
  */
 export function TrendChart({ points, name, color }: { points: TrendPoint[]; name: string; color: string }) {
   const [active, setActive] = useState<number | null>(null);
+  const uid = svgId(useId());
   const n = points.length;
   const { lo, hi, ticks } = niceScale(Math.min(...points.map((p) => p.value)), Math.max(...points.map((p) => p.value)), 3);
   const largest = Math.max(Math.abs(lo), Math.abs(hi));
@@ -60,7 +61,12 @@ export function TrendChart({ points, name, color }: { points: TrendPoint[]; name
               <div key={t} aria-hidden className={`absolute inset-x-0 h-px ${t === 0 ? "bg-viz-axis" : "bg-viz-grid"}`} style={{ top: `${y(t)}%` }} />
             ))}
             <svg viewBox="0 0 1000 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible" aria-hidden>
-              <path d={area} fill={color} fillOpacity={0.1} />
+              {/* Strongest just under the line, fading down to the baseline. */}
+              <linearGradient id={uid} x1={0} x2={0} y1={0} y2={1}>
+                <stop offset="0%" style={{ stopColor: color, stopOpacity: 0.45 }} />
+                <stop offset="100%" style={{ stopColor: color, stopOpacity: 0 }} />
+              </linearGradient>
+              <path d={area} fill={`url(#${uid})`} />
               <path d={line} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
             </svg>
             {p && active !== null && (

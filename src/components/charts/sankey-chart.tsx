@@ -1,7 +1,7 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
-import { colorOf, dollars, money, share, TOOLTIP } from "./format";
+import { useId, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { colorOf, dollars, money, share, svgId, TOOLTIP } from "./format";
 import { largestParts, type Part } from "./pack";
 import { layoutSankey } from "./sankey";
 
@@ -34,6 +34,7 @@ export function SankeyChart({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  const uid = svgId(useId());
   const [active, setActive] = useState<{ name: string; value: number; x: number; y: number } | null>(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -68,20 +69,27 @@ export function SankeyChart({
         {width > 0 && (
           <svg width={width} height={height} role="img" aria-label={`${middle}: ${money(total)} in and out. Every amount is in the table below.`}>
             <g transform={`translate(0 ${top})`}>
-              {s.links.map((l) => {
+              {s.links.map((l, i) => {
                 const name = l.out ? l.to : l.from;
                 const xa = l.out ? xM + NODE : xL + NODE;
                 const xb = l.out ? xR : xM;
                 const on = active?.name === name;
+                const id = `${uid}-${l.out ? "o" : "i"}${i}`;
                 return (
-                  <path
-                    key={`${l.out}-${name}`}
-                    d={band(xa, xb, l.y0, l.y1, Math.max(l.w, 1))}
-                    fill={fill(name)}
-                    fillOpacity={on ? 0.6 : 0.35}
-                    className="transition-[fill-opacity]"
-                    onPointerMove={hover(name, l.value)}
-                  />
+                  <g key={`${l.out}-${name}`}>
+                    {/* Nearly as strong as the node it leaves, fading out toward the next section. */}
+                    <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={xa} x2={xb} y1={0} y2={0}>
+                      <stop offset="0%" style={{ stopColor: fill(name), stopOpacity: 0.85 }} />
+                      <stop offset="100%" style={{ stopColor: fill(name), stopOpacity: 0.08 }} />
+                    </linearGradient>
+                    <path
+                      d={band(xa, xb, l.y0, l.y1, Math.max(l.w, 1))}
+                      fill={`url(#${id})`}
+                      fillOpacity={on ? 1 : 0.75}
+                      className="transition-[fill-opacity]"
+                      onPointerMove={hover(name, l.value)}
+                    />
+                  </g>
                 );
               })}
               {[

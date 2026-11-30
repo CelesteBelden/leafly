@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { colorOf, dollars, money, share, TOOLTIP } from "./format";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { colorOf, dollars, money, share, svgId, TOOLTIP } from "./format";
 import { fitCircles, largestParts, packCircles, type Part } from "./pack";
 
 /** Rough width of one character at the label sizes below, for cutting names to fit. */
@@ -33,6 +33,7 @@ export function BubbleChart({
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [active, setActive] = useState<number | null>(null);
+  const uid = svgId(useId());
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -53,6 +54,16 @@ export function BubbleChart({
       <div ref={ref} className="relative" style={{ height }}>
         {width > 0 && (
           <svg width={width} height={height} role="group" aria-label={`${label}, sized by amount`} className="overflow-visible">
+            {/* Strongest at the rim, fading inward, so the label in the middle stays clear. */}
+            <defs>
+              {shown.map((p, i) => (
+                <radialGradient key={p.name} id={`${uid}-b${i}`}>
+                  <stop offset="0%" style={{ stopColor: colorOf(p.name), stopOpacity: 0.04 }} />
+                  <stop offset="60%" style={{ stopColor: colorOf(p.name), stopOpacity: 0.16 }} />
+                  <stop offset="100%" style={{ stopColor: colorOf(p.name), stopOpacity: 0.75 }} />
+                </radialGradient>
+              ))}
+            </defs>
             {circles.map((c, i) => {
               const p = shown[i];
               const rr = Math.max(c.r - 1, 1); // a 2px gap between neighbours
@@ -72,8 +83,8 @@ export function BubbleChart({
                     cx={c.x}
                     cy={c.y}
                     r={rr}
-                    fill={colorOf(p.name)}
-                    fillOpacity={active === i ? 0.55 : 0.32}
+                    fill={`url(#${uid}-b${i})`}
+                    fillOpacity={active === i ? 1 : 0.8}
                     stroke={colorOf(p.name)}
                     strokeWidth={active === i ? 2.5 : 2}
                     className="transition-[fill-opacity]"

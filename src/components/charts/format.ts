@@ -30,6 +30,9 @@ export function colorOf(name: string): string {
   return `var(${HUES[h % HUES.length]})`;
 }
 
+/** A React useId() made safe for an SVG gradient's id and its url(#…) reference. */
+export const svgId = (id: string) => id.replace(/[^\w-]/g, "");
+
 /** The tooltip box every chart shares. */
 export const TOOLTIP =
   "pointer-events-none absolute z-10 rounded-md border border-zinc-200 bg-white px-3 py-2 text-xs whitespace-nowrap shadow-sm dark:border-zinc-700 dark:bg-zinc-900";
