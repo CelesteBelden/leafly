@@ -7,6 +7,11 @@
  * contrast, so any chart using them needs a legend and a table view (the relief rule).
  */
 :root {
+  /*
+   * The browser's own controls (a <select>'s menu, a <datalist>'s suggestions, date pickers,
+   * checkboxes, scrollbars) follow the same light or dark setting as the page.
+   */
+  color-scheme: light dark;
   --background: #ffffff;
   --foreground: #171717;
   --viz-series: #257de0;
