@@ -58,7 +58,7 @@ Each of these sits behind one interface so the cloud version is a swap, not a re
 - Tools return summaries by default, and individual Transactions only when Claude asks for them.
 
 **Investments page**
-- The navigation bar along the top has an Investments tab, broken down by Asset class: stocks, bonds, cash, real estate, crypto, and other.
+- The navigation bar along the top has an Investments tab, broken down by Asset class: stocks, bonds, cash, real estate, crypto, and other. Inside it, tabs lead to Overview, Funds, Strategies and the IPS.
 - Each Fund counts by its Look-through allocation ([ADR-0008](adr/0008-funds-counted-by-look-through-allocation.md)).
 - In the AI panel the owner asks Claude for a Proposal for one Asset class or a rebalance of the whole Portfolio, and for Claude to look up Funds' Look-through allocations, which the owner then confirms on the Funds page.
 - Every Proposal is checked against the whole Portfolio's Target allocation and the cash actually available before it's shown.
@@ -105,7 +105,7 @@ Each of these sits behind one interface so the cloud version is a swap, not a re
 
 Answered in [docs/research/plaid-fidelity-and-quotes.md](research/plaid-fidelity-and-quotes.md), which also lists what's still unconfirmed:
 
-- **Fidelity** is one OAuth Institution in Plaid (`ins_12`), with Investments, Transactions and Balance. Whether its consent covers the NetBenefits 401(k) and HSA can only be checked by linking it in Production.
+- **Fidelity** is one OAuth Institution in Plaid (`ins_12`), with Investments, Transactions and Balance. Linking it in Production (2026-11-29) confirmed its consent covers the NetBenefits 401(k) and HSA. Their Holdings came back empty until Leafly called `/investments/refresh`, which is why Sync now calls it. Workplace-plan Funds may have no Ticker symbol.
 - **Columbia Bank** is supported (there's no "Umpqua" record any more), but which of its six records is the Pacific Northwest bank, and whether it uses OAuth, must be checked with `/institutions/search` before linking.
 - **Trial plan** includes Investments, Transactions and both refresh endpoints. The only limit is 10 Production Connections, and removing one doesn't free a slot.
 - **No `redirect_uri`:** Link's popup handles OAuth on desktop web. Production would require HTTPS redirects, so Leafly sends none.

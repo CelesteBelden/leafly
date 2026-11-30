@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Term } from "@/components/glossary/term";
@@ -12,16 +11,8 @@ import { plaidEnv } from "@/server/plaid/client";
 export default function FundsPage() {
   return (
     <div className="flex flex-col gap-6">
-      <p className="text-sm">
-        <Link href="/investments" className="text-emerald-700 underline dark:text-emerald-400">
-          ← Investments
-        </Link>
-      </p>
-      <h1 className="text-3xl font-semibold">
-        <Term name="Fund">Funds</Term>
-      </h1>
       <p className="max-w-2xl text-zinc-600 dark:text-zinc-400">
-        A Fund is a wrapper, not an <Term name="Asset class" />. Leafly counts each Fund by its <Term name="Look-through allocation" />,
+        A <Term name="Fund" /> is a wrapper, not an <Term name="Asset class" />. Leafly counts each Fund by its <Term name="Look-through allocation" />,
         the split of what it holds, once you&apos;ve confirmed it. When you ask in the chat, Claude looks each one up in the Fund
         company&apos;s public factsheet, along with its <Term name="Expense ratio" />.
       </p>

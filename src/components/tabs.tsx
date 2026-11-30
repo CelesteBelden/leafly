@@ -3,19 +3,20 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const TABS = [
-  { href: "/settings/connections", label: "Connections" },
-  { href: "/settings/pin", label: "Change PIN" },
-  { href: "/settings/unusual-charges", label: "Unusual charges" },
-];
+export type Tab = {
+  href: string;
+  label: string;
+  /** Current only on this exact path, not the pages under it, as for an Overview tab. */
+  exact?: boolean;
+};
 
-/** The Settings tabs; each is its own page under /settings. */
-export function SettingsTabs() {
+/** Tabs across the top of a section, such as Settings or Investments; each tab is its own page. */
+export function Tabs({ label, tabs }: { label: string; tabs: Tab[] }) {
   const path = usePathname();
   return (
-    <nav aria-label="Settings" className="flex flex-wrap gap-x-6 gap-y-2 border-b border-zinc-200 text-sm dark:border-zinc-800">
-      {TABS.map((t) => {
-        const current = path === t.href || path.startsWith(`${t.href}/`);
+    <nav aria-label={label} className="flex flex-wrap gap-x-6 gap-y-2 border-b border-zinc-200 text-sm dark:border-zinc-800">
+      {tabs.map((t) => {
+        const current = path === t.href || (!t.exact && path.startsWith(`${t.href}/`));
         return (
           <Link
             key={t.href}

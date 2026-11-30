@@ -1,6 +1,5 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Term } from "@/components/glossary/term";
@@ -15,14 +14,6 @@ import { STRATEGIES } from "@/server/strategies";
 export default function PolicyPage({ searchParams }: PageProps<"/investments/policy">) {
   return (
     <div className="flex flex-col gap-6">
-      <p className="text-sm">
-        <Link href="/investments" className="text-emerald-700 underline dark:text-emerald-400">
-          ← Investments
-        </Link>
-      </p>
-      <h1 className="text-3xl font-semibold">
-        <Term name="Policy revision" />
-      </h1>
       <Suspense fallback={<p className="text-zinc-500">Loading your IPS…</p>}>
         <Policy searchParams={searchParams} />
       </Suspense>
