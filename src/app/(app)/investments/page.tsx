@@ -24,7 +24,6 @@ import {
 export default function InvestmentsPage({ searchParams }: PageProps<"/investments">) {
   return (
     <div className="flex flex-col gap-8">
-      <h1 className="text-3xl font-semibold">Investments</h1>
       <Suspense fallback={<p className="text-zinc-500">Loading your Portfolio…</p>}>
         <Investments searchParams={searchParams} />
       </Suspense>
@@ -104,15 +103,6 @@ async function Investments({ searchParams }: { searchParams: PageProps<"/investm
       {awaiting.length > 0 && <AwaitingHoldings list={awaiting} />}
 
       <Allocation p={p} />
-      <p className="-mt-4 text-sm">
-        <Link href="/investments/funds" className="text-emerald-700 underline dark:text-emerald-400">
-          Funds and their Look-through allocations
-        </Link>
-        {" · "}
-        <Link href="/investments/strategies" className="text-emerald-700 underline dark:text-emerald-400">
-          Strategy explorer
-        </Link>
-      </p>
 
       <DriftSection p={p} />
       <ConcentrationSection p={p} env={env} />

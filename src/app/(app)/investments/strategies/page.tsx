@@ -14,12 +14,6 @@ import { applyStrategy, STRATEGIES, type Strategy } from "@/server/strategies";
 export default function StrategiesPage() {
   return (
     <div className="flex flex-col gap-6">
-      <p className="text-sm">
-        <Link href="/investments" className="text-emerald-700 underline dark:text-emerald-400">
-          ← Investments
-        </Link>
-      </p>
-      <h1 className="text-3xl font-semibold">Strategy explorer</h1>
       <p className="max-w-2xl text-zinc-600 dark:text-zinc-400">
         A <Term name="Strategy" /> is a well-known way of investing. Here&apos;s what each one would do with your{" "}
         <Term name="Portfolio" />: the <Term name="Asset allocation" /> it aims for, and how much would move in or out of each{" "}
