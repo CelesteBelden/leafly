@@ -11,7 +11,15 @@ import { concentration, fundCosts } from "@/server/costs";
 import { confirmedAllocations, listFunds } from "@/server/fund-facts";
 import { drift, IpsError, loadIps } from "@/server/ips";
 import { plaidEnv, PlaidConfigError } from "@/server/plaid/client";
-import { ASSET_CLASSES, assetClassSlug, loadPortfolio, type Portfolio, type Slice } from "@/server/portfolio";
+import {
+  accountsAwaitingHoldings,
+  ASSET_CLASSES,
+  assetClassSlug,
+  loadPortfolio,
+  type AccountAwaitingHoldings,
+  type Portfolio,
+  type Slice,
+} from "@/server/portfolio";
 
 export default function InvestmentsPage({ searchParams }: PageProps<"/investments">) {
   return (
@@ -21,6 +29,35 @@ export default function InvestmentsPage({ searchParams }: PageProps<"/investment
         <Investments searchParams={searchParams} />
       </Suspense>
     </div>
+  );
+}
+
+/** Investment Accounts Leafly knows the balance of, but not yet what they hold. */
+function AwaitingHoldings({ list }: { list: AccountAwaitingHoldings[] }) {
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="text-xl font-semibold">Waiting for Holdings</h2>
+      <p className="max-w-2xl text-sm text-zinc-600 dark:text-zinc-400">
+        Plaid has sent these <Term name="Account">Accounts</Term> and their <Term name="Current balance" />, but not yet their{" "}
+        <Term name="Holding">Holdings</Term>. A new Connection&apos;s investment data can take a while to arrive, and every Sync
+        checks again. Until then they&apos;re left out of the <Term name="Portfolio" /> and its Asset classes.
+      </p>
+      <ul className="flex flex-col divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
+        {list.map((a) => (
+          <li key={a.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+            <span>
+              {a.name}
+              <span className="text-zinc-500">
+                {" "}
+                · {a.institution}
+                {a.subtype && <> · {a.subtype}</>}
+              </span>
+            </span>
+            <span className="tabular-nums">{a.currentBalance === null ? "—" : formatMoney(a.currentBalance)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -36,9 +73,10 @@ async function Investments({ searchParams }: { searchParams: PageProps<"/investm
     throw e;
   }
   const db = await getDb();
-  const p = await loadPortfolio(db, env, await confirmedAllocations(db));
+  const [p, awaiting] = await Promise.all([loadPortfolio(db, env, await confirmedAllocations(db)), accountsAwaitingHoldings(db, env)]);
   const count = p.classes.reduce((n, c) => n + c.slices.filter((s) => s.share === 1).length, 0) + p.unsplit.length + splitFunds(p);
   if (count === 0) {
+    if (awaiting.length > 0) return <AwaitingHoldings list={awaiting} />;
     return (
       <p className="text-zinc-600 dark:text-zinc-400">
         No <Term name="Holding">Holdings</Term> yet.{" "}
@@ -62,6 +100,8 @@ async function Investments({ searchParams }: { searchParams: PageProps<"/investm
           <Tile label="Funds not yet split" value={formatMoneyTile(p.unsplitValue)} note={`${pct(p.unsplitValue, p.total)} of the Portfolio`} />
         )}
       </div>
+
+      {awaiting.length > 0 && <AwaitingHoldings list={awaiting} />}
 
       <Allocation p={p} />
       <p className="-mt-4 text-sm">
