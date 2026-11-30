@@ -28,7 +28,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-full flex-col">
         <header className="border-b border-zinc-200 dark:border-zinc-800">
-          <nav className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 text-sm">
+          <nav className="mx-auto flex w-full max-w-page flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 text-sm">
             <Link href="/" className="text-base font-semibold text-emerald-700 dark:text-emerald-400">
               Leafly
             </Link>
@@ -48,8 +48,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Link href="/settings" className="hover:underline">Settings</Link>
           </nav>
         </header>
-        <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-10">{children}</main>
-        <footer className="mx-auto w-full max-w-5xl px-4 py-6 text-xs text-zinc-500">
+        <main className="mx-auto flex w-full max-w-page flex-1 flex-col px-4 py-10">{children}</main>
+        <footer className="mx-auto w-full max-w-page px-4 py-6 text-xs text-zinc-500">
           Not financial advice. Leafly is a personal learning and analysis tool.
         </footer>
       </body>
