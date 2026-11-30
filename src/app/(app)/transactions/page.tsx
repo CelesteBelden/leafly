@@ -77,7 +77,7 @@ async function TransactionList({ searchParams }: { searchParams: PageProps<"/tra
     return (
       <p className="text-zinc-600 dark:text-zinc-400">
         No <Term name="Account">Accounts</Term> yet.{" "}
-        <Link href="/connections" className="text-emerald-700 underline dark:text-emerald-400">
+        <Link href="/settings/connections" className="text-emerald-700 underline dark:text-emerald-400">
           Add a Connection
         </Link>{" "}
         to see Transactions here.

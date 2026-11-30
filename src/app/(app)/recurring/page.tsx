@@ -117,7 +117,7 @@ async function RecurringView() {
       <p className="text-zinc-600 dark:text-zinc-400">
         No Recurring charges found yet. Leafly looks for the same merchant charging a similar amount at a regular
         interval, so it needs a few months of <Term name="Transaction">Transactions</Term>.{" "}
-        <Link href="/connections" className="text-emerald-700 underline dark:text-emerald-400">
+        <Link href="/settings/connections" className="text-emerald-700 underline dark:text-emerald-400">
           Check your Connections
         </Link>
         .

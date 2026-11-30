@@ -25,9 +25,8 @@ const PAGES: Record<string, string> = {
   goals: "the Goals page, where they track Goals and accept Suggested goals. If they want a new Goal, work it out with them as described under Goals and submit it with suggest_goal",
   investments: "the Investments tab, where they see their Asset allocation and Drift and confirm Funds' Look-through allocations (draft_proposal, look_up_funds)",
   proposals: "the Proposals page, where they review, approve or reject Proposals (draft_proposal)",
-  connections: "the Connections page",
   learn: "the Learn page, where they read Lessons (write_lesson)",
-  settings: "the Settings page",
+  settings: "Settings, where they manage Connections (adding, removing and Re-authentication), change their PIN and set the Unusual charge threshold",
 };
 
 /**

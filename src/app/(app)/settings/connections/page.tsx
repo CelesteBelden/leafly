@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { AddConnection } from "@/components/connections/add-connection";
@@ -18,12 +17,6 @@ export default function ConnectionsPage() {
   return (
     <div className="flex flex-col gap-10">
       <header className="flex flex-col gap-2">
-        <p className="text-sm">
-          <Link href="/settings" className="text-emerald-700 underline dark:text-emerald-400">
-            ← Settings
-          </Link>
-        </p>
-        <h1 className="text-3xl font-semibold">Connections</h1>
         <p className="max-w-2xl text-zinc-600 dark:text-zinc-400">
           A <Term name="Connection" /> links Leafly to one <Term name="Institution" />, such as a bank or brokerage,
           and keeps all of its <Term name="Account">Accounts</Term> in <Term name="Sync" />.
