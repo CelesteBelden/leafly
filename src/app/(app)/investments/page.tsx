@@ -80,7 +80,7 @@ async function Investments({ searchParams }: { searchParams: PageProps<"/investm
     return (
       <p className="text-zinc-600 dark:text-zinc-400">
         No <Term name="Holding">Holdings</Term> yet.{" "}
-        <Link href="/connections" className="text-emerald-700 underline dark:text-emerald-400">
+        <Link href="/settings/connections" className="text-emerald-700 underline dark:text-emerald-400">
           Add an investment Connection
         </Link>{" "}
         to see them here.

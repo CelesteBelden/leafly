@@ -140,7 +140,7 @@ async function Overview() {
     return (
       <p className="text-zinc-600 dark:text-zinc-400">
         No <Term name="Connection">Connections</Term> yet.{" "}
-        <Link href="/connections" className="text-emerald-700 underline dark:text-emerald-400">
+        <Link href="/settings/connections" className="text-emerald-700 underline dark:text-emerald-400">
           Add your bank or brokerage
         </Link>{" "}
         to see your <Term name="Account">Accounts</Term> here.
@@ -209,7 +209,7 @@ async function Overview() {
               <span className="text-xs text-zinc-500">
                 {c.lastSyncedAt ? `Last synced ${c.lastSyncedAt.toLocaleString()}` : "Not synced yet"}
                 {c.health !== "ok" && (
-                  <Link href="/connections" className="ml-2 text-red-700 underline dark:text-red-400">
+                  <Link href="/settings/connections" className="ml-2 text-red-700 underline dark:text-red-400">
                     Needs attention
                   </Link>
                 )}
