@@ -28,11 +28,16 @@ const TOOL_LABELS: Record<string, string> = {
   draft_proposal: "Drafted a Proposal",
   look_up_funds: "Looked up Funds",
   write_lesson: "Wrote a Lesson",
+  get_ips: "IPS",
+  draft_initial_ips: "Drafted your first IPS",
+  suggest_policy_revision: "Suggested a Policy revision",
 };
 
 const EXAMPLES = ["What's my Net worth?", "Where did my money go last month?", "Which Recurring charges cost me the most?"];
 /** On the Goals page the panel is mostly for working out Goals. */
 const GOAL_EXAMPLES = ["I want to make a new financial goal.", "Which Goal would help me most right now?", "How are my Goals going?"];
+/** On the Policy page the panel is mostly for working out the IPS. */
+const POLICY_EXAMPLES = ["Help me set up my IPS.", "What is a Target allocation?", "Should my IPS change?"];
 
 /** The AI panel, on every page: ask Claude about the owner's data, with replies streamed in. */
 export function AiPanel() {
@@ -43,7 +48,7 @@ export function AiPanel() {
   // Sent with each question, so Claude knows which page the owner has open.
   const page = usePathname();
   const router = useRouter();
-  const examples = page.startsWith("/goals") ? GOAL_EXAMPLES : EXAMPLES;
+  const examples = page.startsWith("/goals") ? GOAL_EXAMPLES : page.startsWith("/investments/policy") ? POLICY_EXAMPLES : EXAMPLES;
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
 

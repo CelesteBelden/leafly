@@ -8,7 +8,8 @@ import { when } from "@/components/proposals/format";
 import { RevisionEditor } from "@/components/policy/revision-editor";
 import { getDb } from "@/server/db";
 import { termSlug } from "@/server/glossary";
-import { listRevisions, readIpsText, withTargets } from "@/server/policy";
+import { PolicySuggestion } from "@/components/policy/policy-suggestion";
+import { listRevisions, pendingPolicySuggestion, readIpsText, withTargets } from "@/server/policy";
 import { STRATEGIES } from "@/server/strategies";
 
 export default function PolicyPage({ searchParams }: PageProps<"/investments/policy">) {
@@ -36,9 +37,11 @@ async function Policy({ searchParams }: { searchParams: PageProps<"/investments/
   const start = current ?? (await readFile(path.join(process.cwd(), "data", "investment-policy.md.example"), "utf8"));
   const adopt = STRATEGIES.find((s) => termSlug(s.name) === strategy);
   const draft = adopt ? withTargets(start, adopt.allocation) : start;
-  const history = (await listRevisions(await getDb())).reverse();
+  const db = await getDb();
+  const [history, suggestion] = await Promise.all([listRevisions(db).then((h) => h.reverse()), pendingPolicySuggestion(db)]);
   return (
     <>
+      {suggestion && <PolicySuggestion s={suggestion} />}
       <p className="max-w-2xl text-zinc-600 dark:text-zinc-400">
         {adopt ? (
           <>
@@ -53,8 +56,9 @@ async function Policy({ searchParams }: { searchParams: PageProps<"/investments/
           </>
         ) : (
           <>
-            You don&apos;t have an <Term name="Investment Policy Statement (IPS)">IPS</Term> yet. This starts from the example: make it
-            your own, then save it with your PIN.
+            You don&apos;t have an <Term name="Investment Policy Statement (IPS)">IPS</Term> yet. Work one out with Claude in the chat,
+            which walks you through each part with your own numbers, or start from the example below: make it your own, then save it
+            with your PIN.
           </>
         )}
       </p>

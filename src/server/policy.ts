@@ -1,9 +1,9 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { asc } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { ASSET_CLASSES, type Allocation } from "./asset-classes";
 import type { Db } from "./db";
-import { policyRevisions } from "./db/schema";
+import { policyRevisions, policySuggestions } from "./db/schema";
 import { ipsFile, IpsError, parseLimits, parseTargets, type Limits, type Target } from "./ips";
 
 /**
@@ -109,4 +109,128 @@ export async function savePolicyRevision(db: Db, text: string, note: string, fil
 
 export async function listRevisions(db: Db) {
   return db.select().from(policyRevisions).orderBy(asc(policyRevisions.id));
+}
+
+/** The owner's choices from IPS onboarding in the AI panel, which Leafly turns into the IPS's Markdown. */
+export type InitialIps = {
+  goals: string[];
+  timeHorizon: string;
+  riskTolerance: string;
+  targets: { assetClass: string; targetPercent: number; allowedDriftPercent: number }[];
+  limits?: { highestExpenseRatioPercent?: number; largestSingleSecurityPercent?: number; largestSectorPercent?: number };
+  rules: string[];
+  exclusions: string[];
+};
+
+/** One bullet's text: a single line that can't start a heading or a table row. */
+const bullet = (s: string) => s.replace(/\s+/g, " ").replace(/^[\s#>|*-]+/, "").trim().slice(0, 300);
+const bullets = (list: string[], none: string) => {
+  const kept = list.map(bullet).filter(Boolean).slice(0, 20);
+  return (kept.length ? kept : [none]).map((s) => `- ${s}`).join("\n");
+};
+const percentText = (n: number) => `${Math.round(n * 100) / 100}%`;
+
+/** The first IPS, in the layout Leafly parses. Throws IpsError if its figures don't add up. */
+export function buildInitialIps(i: InitialIps, now = new Date()): string {
+  const limits = [
+    ["Highest Expense ratio", i.limits?.highestExpenseRatioPercent],
+    ["Largest single Security", i.limits?.largestSingleSecurityPercent],
+    ["Largest sector", i.limits?.largestSectorPercent],
+  ].filter((l): l is [string, number] => typeof l[1] === "number");
+  const text = [
+    "# Investment Policy Statement",
+    "",
+    `Worked out with Claude in Leafly on ${now.toLocaleDateString("en-US", { dateStyle: "long" })}. These are the owner's own choices, not advice, and they're expected to change through Policy revisions.`,
+    "",
+    "## Goals",
+    "",
+    bullets(i.goals, "Not decided yet."),
+    "",
+    "## Time horizon",
+    "",
+    bullets([i.timeHorizon], "Not decided yet."),
+    "",
+    "## Risk tolerance",
+    "",
+    bullets([i.riskTolerance], "Not decided yet."),
+    "",
+    "## Target allocation",
+    "",
+    "| Asset class | Target | Allowed drift |",
+    "|---|---|---|",
+    ...i.targets.map((t) => `| ${bullet(t.assetClass)} | ${percentText(t.targetPercent)} | ±${percentText(t.allowedDriftPercent)} |`),
+    "",
+    ...(limits.length ? ["## Limits", "", "Leafly checks the Portfolio against these.", "", "| Limit | Value |", "|---|---|", ...limits.map(([n, v]) => `| ${n} | ${percentText(v)} |`), ""] : []),
+    "## Rules",
+    "",
+    bullets(i.rules, "None yet."),
+    "",
+    "## Exclusions",
+    "",
+    bullets(i.exclusions, "None yet."),
+    "",
+  ].join("\n");
+  compare(null, text); // throws IpsError naming the problem
+  return text;
+}
+
+/**
+ * Stores a Suggested Policy revision from Claude (docs/adr/0013), replacing any earlier one
+ * still waiting. "initial" only while there's no IPS, "revision" only once there is one.
+ * Throws IpsError, worded for Claude to fix.
+ */
+export async function suggestPolicy(db: Db, s: { kind: "initial" | "revision"; text: string; note: string }, file = ipsFile()): Promise<number> {
+  const current = await readIpsText(file);
+  if (s.kind === "initial" && current !== null) throw new IpsError("The owner already has an IPS, so suggest a revision of it instead.");
+  if (s.kind === "revision" && current === null) throw new IpsError("The owner has no IPS yet, so draft the first one with draft_initial_ips.");
+  if (s.text.length > 50_000) throw new IpsError("The IPS is too long (50,000 characters at most).");
+  compare(null, s.text);
+  if (s.text === current) throw new IpsError("That's the same as the current IPS.");
+  return db.transaction(async (tx) => {
+    await tx.update(policySuggestions).set({ status: "superseded", decidedAt: new Date() }).where(eq(policySuggestions.status, "pending"));
+    const [row] = await tx
+      .insert(policySuggestions)
+      .values({ kind: s.kind, text: s.text, note: s.note.trim().slice(0, 2000) || "Suggested by Claude.", baseText: current })
+      .returning({ id: policySuggestions.id });
+    return row.id;
+  });
+}
+
+export type PendingPolicySuggestion = {
+  id: number;
+  kind: string;
+  note: string;
+  createdAt: Date;
+  /** The IPS has changed since Claude drafted it, so it can't be saved over that change. */
+  stale: boolean;
+  comparison: Comparison;
+};
+
+/** The Suggested Policy revision waiting for the owner, if any, compared with the current IPS. */
+export async function pendingPolicySuggestion(db: Db, file = ipsFile()): Promise<PendingPolicySuggestion | null> {
+  const [s] = await db.select().from(policySuggestions).where(eq(policySuggestions.status, "pending")).orderBy(desc(policySuggestions.id)).limit(1);
+  if (!s) return null;
+  const current = await readIpsText(file);
+  return { id: s.id, kind: s.kind, note: s.note, createdAt: s.createdAt, stale: s.baseText !== current, comparison: compare(current, s.text) };
+}
+
+async function pendingById(db: Db, id: number) {
+  const [s] = await db.select().from(policySuggestions).where(and(eq(policySuggestions.id, id), eq(policySuggestions.status, "pending")));
+  if (!s) throw new IpsError("That suggestion was already decided.");
+  return s;
+}
+
+/** Saves a Suggested Policy revision as the IPS (the caller checks the PIN first). */
+export async function acceptPolicySuggestion(db: Db, id: number, file = ipsFile()): Promise<void> {
+  const s = await pendingById(db, id);
+  if (s.baseText !== (await readIpsText(file))) {
+    throw new IpsError("Your IPS changed after Claude drafted this, so saving it would undo that change. Reject it and ask Claude for a fresh one.");
+  }
+  await savePolicyRevision(db, s.text, `${s.kind === "initial" ? "First IPS" : "Suggested revision"}, worked out with Claude: ${s.note}`, file);
+  await db.update(policySuggestions).set({ status: "accepted", decidedAt: new Date() }).where(eq(policySuggestions.id, id));
+}
+
+export async function rejectPolicySuggestion(db: Db, id: number): Promise<void> {
+  await pendingById(db, id);
+  await db.update(policySuggestions).set({ status: "rejected", decidedAt: new Date() }).where(eq(policySuggestions.id, id));
 }

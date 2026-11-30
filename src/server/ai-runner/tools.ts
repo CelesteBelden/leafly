@@ -21,6 +21,7 @@ import { lookUpFunds } from "../fund-facts";
 import { allTerms, termSlug } from "../glossary";
 import { writeLesson } from "../lessons";
 import type { Notifier } from "../notifier";
+import { buildInitialIps, listRevisions, pendingPolicySuggestion, readIpsText, suggestPolicy } from "../policy";
 import { generateProposal, getProposal, ProposalError } from "../proposals";
 import { QuoteError, type QuoteProvider } from "../quotes";
 import { ruleOverview, suggestRule } from "../rule-suggestions";
@@ -309,7 +310,85 @@ export function createToolServer(db: Db, env: string, now = new Date(), ipsPath 
     async () => json(await ruleOverview(db, env, rulesPath)),
   );
 
+  server.registerTool(
+    "get_ips",
+    {
+      description:
+        "The owner's Investment Policy Statement (IPS) as Markdown, or null if they have none yet; the Suggested Policy revision waiting for them, if any; and the history of saved versions, with each one's note.",
+      annotations: readOnly,
+    },
+    async () => {
+      const [text, pending, history] = await Promise.all([readIpsText(ipsPath), pendingPolicySuggestion(db, ipsPath), listRevisions(db)]);
+      return json({
+        ips: text,
+        waitingForOwner: pending && { kind: pending.kind, note: pending.note, draftedOn: localDate(pending.createdAt), outOfDate: pending.stale },
+        history: history.map((r) => ({ savedOn: localDate(r.savedAt), note: r.note })),
+      });
+    },
+  );
+
   if (!chat) return server;
+
+  const percent = (what: string, max: number) => z.number().min(0).max(max).describe(`${what}, in percent (20 means 20%)`);
+  server.registerTool(
+    "draft_initial_ips",
+    {
+      description: [
+        "IPS onboarding: submits the owner's first Investment Policy Statement, once you've worked through each part with them (see IPS onboarding in your instructions). Only while they have no IPS.",
+        "Leafly builds the Markdown from these answers. It becomes a Suggested Policy revision: the owner reviews it on the Policy page (/investments/policy) and saves it with their PIN, so say it's waiting for them; never say it's set.",
+        `Asset classes: ${ASSET_CLASSES.join(", ")}. Targets must add up to 100.`,
+      ].join("\n"),
+      inputSchema: {
+        goals: z.array(z.string().max(300)).max(10).describe("What the money is for, in the owner's words, one per line; per Account where they differ"),
+        timeHorizon: z.string().max(300).describe("When the money will be needed"),
+        riskTolerance: z.string().max(300).describe("How much of a drop the owner can sit through, and why"),
+        targets: z
+          .array(z.object({ assetClass: z.enum(ASSET_CLASSES), targetPercent: percent("Share of the Portfolio", 100), allowedDriftPercent: percent("How far it may drift either way before rebalancing", 50) }))
+          .min(1)
+          .max(ASSET_CLASSES.length),
+        limits: z
+          .object({
+            highestExpenseRatioPercent: percent("Highest Expense ratio for a Fund", 5).optional(),
+            largestSingleSecurityPercent: percent("Largest share of the Portfolio in one Security", 100).optional(),
+            largestSectorPercent: percent("Largest share in one sector", 100).optional(),
+          })
+          .optional(),
+        rules: z.array(z.string().max(300)).max(20).describe("Plain rules the owner chose, such as when to rebalance"),
+        exclusions: z.array(z.string().max(300)).max(20).describe("What must never be in an Actionable proposal; empty if they haven't decided"),
+        note: z.string().max(2000).describe("For the owner: a short summary of what they chose and why, citing their own figures"),
+      },
+      annotations: writes,
+    },
+    async ({ note, ...answers }) => {
+      try {
+        const id = await suggestPolicy(db, { kind: "initial", text: buildInitialIps(answers, now), note }, ipsPath);
+        return json({ suggestionId: id, link: "/investments/policy", status: "Waiting for the owner to review it and save it with their PIN." });
+      } catch (e) {
+        return failed(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "suggest_policy_revision",
+    {
+      description:
+        "Submits a revision of the owner's existing IPS (read it with get_ips first) as a Suggested Policy revision, replacing any earlier one still waiting. Send the whole new IPS, keeping its layout: the \"## Target allocation\" table (Asset class | Target | Allowed drift, adding up to 100%) and the optional \"## Limits\" table. Only change what the owner agreed to. They see a before-and-after comparison on the Policy page (/investments/policy) and save it with their PIN.",
+      inputSchema: {
+        text: z.string().max(50_000).describe("The whole revised IPS, in Markdown"),
+        note: z.string().max(2000).describe("For the owner: what changes and why, citing their own figures"),
+      },
+      annotations: writes,
+    },
+    async ({ text, note }) => {
+      try {
+        const id = await suggestPolicy(db, { kind: "revision", text, note }, ipsPath);
+        return json({ suggestionId: id, link: "/investments/policy", status: "Waiting for the owner to review it and save it with their PIN." });
+      } catch (e) {
+        return failed(e);
+      }
+    },
+  );
 
   server.registerTool(
     "suggest_rule",

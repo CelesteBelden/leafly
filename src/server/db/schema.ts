@@ -423,6 +423,25 @@ export const policyRevisions = pgTable("policy_revisions", {
   savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * A Suggested Policy revision (GLOSSARY.md) Claude drafted with the owner in the AI panel
+ * (docs/adr/0013). It changes the IPS only when the owner saves it with the PIN.
+ */
+export const policySuggestions = pgTable("policy_suggestions", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  /** "initial" for the owner's first IPS, or "revision". */
+  kind: text("kind").notNull(),
+  text: text("text").notNull(),
+  /** Claude's note for the owner: what it changes and why. */
+  note: text("note").notNull(),
+  /** The IPS it was drafted against; null for an initial one. Saving is refused if the IPS has changed since. */
+  baseText: text("base_text"),
+  /** "pending", "accepted", "rejected", or "superseded" by a newer suggestion. */
+  status: text("status").notNull().default("pending"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+});
+
 /** The owner's monthly Budget for one Category: the same limit every month. */
 export const budgets = pgTable(
   "budgets",

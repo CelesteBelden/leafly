@@ -136,6 +136,9 @@ _Avoid_: active rules, settings, strategy
 **Policy revision**:
 A change to the IPS, shown as a before-and-after comparison and approved with the PIN.
 
+**Suggested Policy revision**:
+A Policy revision Claude drafted with the owner, including their first IPS. It changes the IPS only once the owner saves it with the PIN.
+
 **Strategy**:
 A named, well-known investing approach, such as the three-fund portfolio or dividend growth. The owner can explore one or adopt it as the basis of the IPS.
 _Avoid_: policy (that is the IPS)
