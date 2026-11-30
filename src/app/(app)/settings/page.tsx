@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { changePin } from "@/app/pin/actions";
@@ -12,6 +13,17 @@ export default function SettingsPage() {
   return (
     <div className="flex flex-col gap-8">
       <h1 className="text-3xl font-semibold">Settings</h1>
+      <section className="flex max-w-md flex-col gap-2">
+        <h2 className="text-xl font-semibold">
+          <Term name="Connection">Connections</Term>
+        </h2>
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          Add or remove a bank or brokerage, re-authenticate one that stopped syncing, or Sync now.
+        </p>
+        <Link href="/connections" className="self-start text-sm text-emerald-700 underline dark:text-emerald-400">
+          Manage Connections
+        </Link>
+      </section>
       <section className="flex max-w-md flex-col gap-4">
         <h2 className="text-xl font-semibold">Change PIN</h2>
         <PinForm action={changePin} submitLabel="Change PIN">
