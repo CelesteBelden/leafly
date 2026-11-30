@@ -2,10 +2,9 @@
 
 import { refresh } from "next/cache";
 import { CategoryError, changeCategory } from "@/server/categories";
-import { getAiRunner } from "@/server/ai-runner";
 import { getDb } from "@/server/db";
 import { plaidEnv } from "@/server/plaid/client";
-import { decideSuggestion, suggestRules } from "@/server/rule-suggestions";
+import { decideSuggestion } from "@/server/rule-suggestions";
 
 export type CategoryFormState = { status: "idle" | "ok" | "error"; message?: string };
 
@@ -23,17 +22,6 @@ export async function changeCategoryAction(_prev: CategoryFormState, formData: F
   } catch (e) {
     if (e instanceof CategoryError) return { status: "error", message: e.message };
     throw e;
-  }
-}
-
-/** Asks Claude to suggest Categorization rules. Takes about a minute. */
-export async function suggestRulesAction(): Promise<CategoryFormState> {
-  try {
-    const n = await suggestRules(await getDb(), plaidEnv(), getAiRunner());
-    refresh();
-    return { status: "ok", message: n ? `Claude suggested ${n} rule${n === 1 ? "" : "s"}.` : "Claude found nothing that needs a new rule." };
-  } catch (e) {
-    return { status: "error", message: e instanceof Error ? e.message : "Claude couldn't suggest rules." };
   }
 }
 

@@ -21,7 +21,12 @@ const TOOL_LABELS: Record<string, string> = {
   get_asset_allocation: "Asset allocation",
   get_costs_and_concentration: "Expense ratios and Concentration risk",
   get_goals: "Goals",
+  get_categorization_rules: "Categorization rules",
   suggest_goal: "Suggested a Goal",
+  suggest_rule: "Suggested a rule",
+  draft_proposal: "Drafted a Proposal",
+  look_up_funds: "Looked up Funds",
+  write_lesson: "Wrote a Lesson",
 };
 
 const EXAMPLES = ["What's my Net worth?", "Where did my money go last month?", "Which Recurring charges cost me the most?"];
@@ -126,7 +131,10 @@ export function AiPanel() {
       <div ref={log} className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 py-4 text-sm">
         {turns.length === 0 && (
           <div className="flex flex-col gap-2 text-zinc-600 dark:text-zinc-400">
-            <p>Ask about your Accounts, spending, Recurring charges or Holdings. Claude reads your data and can&apos;t change anything. The one thing it can submit is a Suggested goal, which waits for your Accept.</p>
+            <p>
+              Ask about your Accounts, spending, Recurring charges or Holdings. Claude can also draft a Proposal, look up your Funds, write a
+              Lesson, and suggest Goals and Categorization rules. It can&apos;t change anything itself: each result waits for your decision.
+            </p>
             {examples.map((q) => (
               <button key={q} type="button" onClick={() => ask(q)} className="self-start rounded-full border border-zinc-300 px-3 py-1 text-left hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900">
                 {q}

@@ -4,7 +4,6 @@ import { Suspense, type ReactNode } from "react";
 import { Reply } from "@/components/ai/reply";
 import { Term } from "@/components/glossary/term";
 import { AllocationDonut, HoldingBubbles } from "@/components/investments/portfolio-charts";
-import { GenerateProposal } from "@/components/proposals/generate-proposal";
 import { Tile } from "@/components/tile";
 import { formatMoney, formatMoneyTile } from "@/server/balances";
 import { getDb } from "@/server/db";
@@ -64,10 +63,6 @@ async function Investments({ searchParams }: { searchParams: PageProps<"/investm
         )}
       </div>
 
-      <div className="-mb-2">
-        <GenerateProposal scope="portfolio" label="Rebalance whole portfolio" />
-      </div>
-
       <Allocation p={p} />
       <p className="-mt-4 text-sm">
         <Link href="/investments/funds" className="text-emerald-700 underline dark:text-emerald-400">
@@ -96,11 +91,8 @@ async function Investments({ searchParams }: { searchParams: PageProps<"/investm
 
       {shown.map((c) => (
         <section key={c.assetClass} className="flex flex-col gap-3">
-          <h2 className="flex flex-wrap items-center justify-between gap-2 text-xl font-semibold">
-            <span>
-              {c.assetClass}: {formatMoney(c.value)}
-            </span>
-            <GenerateProposal scope={c.assetClass} label="Generate proposal" />
+          <h2 className="text-xl font-semibold">
+            {c.assetClass}: {formatMoney(c.value)}
           </h2>
           {c.slices.length === 0 ? (
             <p className="text-sm text-zinc-600 dark:text-zinc-400">Nothing in {c.assetClass.toLowerCase()} yet.</p>

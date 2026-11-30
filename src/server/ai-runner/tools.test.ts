@@ -6,12 +6,37 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { openDb, type Db } from "../db";
 import { accounts, connections, holdings, securities, transactions } from "../db/schema";
-import { claudeArgs, isRunAuthorized } from ".";
+import { claudeArgs, runKind, WRITE_TOOLS, type AiRequest, type AiRunner } from ".";
 import { createToolServer, maskDigits } from "./tools";
 
 let db: Db;
 let close: () => Promise<void>;
 let client: Client;
+/** Connected to the server a chat run gets, with the writing tools. */
+let chat: Client;
+const runs: AiRequest[] = [];
+const LESSON = {
+  tldr: "t",
+  analogy: "a",
+  diagram: "graph TD; A-->B",
+  yourNumbers: "n",
+  knowledgeCheck: [0, 1, 2].map((i) => ({ question: `q${i}`, choices: ["x", "y", "z"], answer: 0, explanation: "e" })),
+};
+// Answers each separate run a chat tool starts, by what it was asked.
+const runner: AiRunner = {
+  stream: () => {
+    throw new Error("unused");
+  },
+  run: async (r) => {
+    runs.push(r);
+    if (r.web) {
+      const allocation = { stocks: 100, bonds: 0, cash: 0, realEstate: 0, crypto: 0, other: 0 };
+      return { text: "", data: { funds: [{ id: 1, allocation, expenseRatio: 0.03, broadIndex: true, asOf: null, sources: ["https://example.com/vti"], note: "A total-market Fund." }] } };
+    }
+    if (r.prompt.startsWith("Draft a Proposal")) return { text: "", data: { summary: "Nothing to change.", ipsCitations: [], trades: [] } };
+    return { text: "", data: LESSON };
+  },
+};
 const SANDBOX = "00000000-0000-4000-8000-000000000001";
 const PROD = "00000000-0000-4000-8000-000000000002";
 
@@ -36,34 +61,51 @@ beforeAll(async () => {
   const [a, b] = InMemoryTransport.createLinkedPair();
   const ips = path.join(mkdtempSync(path.join(os.tmpdir(), "leafly-tools-")), "investment-policy.md");
   writeFileSync(ips, readFileSync(path.join(process.cwd(), "data", "investment-policy.md.example"), "utf8"));
-  await createToolServer(db, "sandbox", new Date("2026-11-29T12:00:00"), ips).connect(a);
+  const now = new Date("2026-11-29T12:00:00");
+  await createToolServer(db, "sandbox", now, ips).connect(a);
   client = new Client({ name: "test", version: "1" });
   await client.connect(b);
+  const [c, d] = InMemoryTransport.createLinkedPair();
+  const tools = { runner, quotes: { quote: async () => null }, notifier: { notify: async () => {} } };
+  await createToolServer(db, "sandbox", now, ips, tools, path.join(path.dirname(ips), "rules.json")).connect(c);
+  chat = new Client({ name: "test-chat", version: "1" });
+  await chat.connect(d);
 });
 afterAll(async () => {
   await client.close();
+  await chat.close();
   await close();
 });
 
-const call = async (name: string, args: Record<string, unknown> = {}) => {
-  const r = await client.callTool({ name, arguments: args });
+const call = async (name: string, args: Record<string, unknown> = {}, on = client) => {
+  const r = await on.callTool({ name, arguments: args });
   return JSON.parse((r.content as { text: string }[])[0].text);
 };
+const errorText = async (name: string, args: Record<string, unknown>) => {
+  const r = await chat.callTool({ name, arguments: args });
+  expect(r.isError, name).toBe(true);
+  return (r.content as { text: string }[])[0].text;
+};
 
-test("every tool is read-only except suggest_goal (docs/adr/0011)", async () => {
+const READS = [
+  "get_asset_allocation", "get_balances", "get_categorization_rules", "get_costs_and_concentration", "get_goals", "get_holdings", "get_net_worth_history", "get_recurring_charges", "get_spending", "list_transactions",
+];
+
+test("every tool only reads, and only a chat run gets the writing tools (docs/adr/0012)", async () => {
   const { tools } = await client.listTools();
-  expect(tools.map((t) => t.name).sort()).toEqual([
-    "get_asset_allocation", "get_balances", "get_costs_and_concentration", "get_goals", "get_holdings", "get_net_worth_history", "get_recurring_charges", "get_spending", "list_transactions", "suggest_goal",
-  ]);
-  for (const t of tools) expect(t.annotations?.readOnlyHint, t.name).toBe(t.name !== "suggest_goal");
+  expect(tools.map((t) => t.name).sort()).toEqual(READS);
+  for (const t of tools) expect(t.annotations?.readOnlyHint, t.name).toBe(true);
+  const all = (await chat.listTools()).tools;
+  expect(all.map((t) => t.name).sort()).toEqual([...READS, ...WRITE_TOOLS].sort());
+  for (const t of all) expect(t.annotations?.readOnlyHint, t.name).toBe(!(WRITE_TOOLS as readonly string[]).includes(t.name));
 });
 
 test("suggest_goal stores only a Suggested goal, and explains what it can't accept", async () => {
-  const bad = await client.callTool({ name: "suggest_goal", arguments: { name: "Save", measure: "balance", accountIds: ["card"], target: 500, reason: "" } });
+  const bad = await chat.callTool({ name: "suggest_goal", arguments: { name: "Save", measure: "balance", accountIds: ["card"], target: 500, reason: "" } });
   expect(bad.isError).toBe(true);
   expect((bad.content as { text: string }[])[0].text).toMatch(/Card isn't a bank or investment Account/);
 
-  const r = await call("suggest_goal", { name: "Pay off the Card", measure: "debt", accountIds: ["card"], target: 0, targetDate: "2027-03-01", reason: "You owe $200." });
+  const r = await call("suggest_goal", { name: "Pay off the Card", measure: "debt", accountIds: ["card"], target: 0, targetDate: "2027-03-01", reason: "You owe $200." }, chat);
   expect(r).toMatchObject({ currentValue: "$200.00", status: expect.stringMatching(/Waiting for the owner/) });
   expect(await call("get_goals")).toEqual([
     expect.objectContaining({ id: r.suggestedGoalId, status: "suggested, waiting for the owner", name: "Pay off the Card", measures: "Amount owed on Card", target: "$0.00", now: "$200.00" }),
@@ -96,12 +138,37 @@ test("the CLI runs with no built-in tools and only Leafly's server, and the endp
   expect(args[args.indexOf("--tools") + 1]).toBe("");
   expect(args).toContain("--strict-mcp-config");
   expect(args[args.indexOf("--allowedTools") + 1]).toBe("mcp__leafly__*");
-  // Only the AI panel's chat may suggest Goals.
-  expect(args[args.indexOf("--disallowedTools") + 1]).toBe("mcp__leafly__suggest_goal");
+  // Only the AI panel's chat may use the writing tools.
+  expect(args[args.indexOf("--disallowedTools") + 1].split(",")).toEqual(WRITE_TOOLS.map((t) => `mcp__leafly__${t}`));
   expect(claudeArgs("http://127.0.0.1:3000/api/mcp", "tok", undefined, false, true)).not.toContain("--disallowedTools");
   expect(JSON.parse(args[args.indexOf("--mcp-config") + 1]).mcpServers.leafly.headers.Authorization).toBe("Bearer tok");
-  expect(isRunAuthorized("Bearer tok")).toBe(false);
-  expect(isRunAuthorized(null)).toBe(false);
+  expect(runKind("Bearer tok")).toBeNull();
+  expect(runKind(null)).toBeNull();
+});
+
+test("suggest_rule stores a Suggested rule only when it would change something", async () => {
+  const r = await call("suggest_rule", { contains: "starbucks", category: "Coffee", reason: "Coffee is its own thing." }, chat);
+  expect(r).toMatchObject({ category: "Coffee", matchingTransactions: 1, transactionsItWouldChange: 1, status: expect.stringMatching(/Transactions page/) });
+  expect(await errorText("suggest_rule", { contains: "Starbucks", category: "coffee", reason: "" })).toMatch(/already waiting/);
+  expect(await errorText("suggest_rule", { contains: "zelle", category: "Transfer out", reason: "" })).toMatch(/already in Transfer out/);
+  expect((await call("get_categorization_rules")).suggestedRulesWaiting).toEqual([{ contains: "starbucks", category: "Coffee" }]);
+});
+
+test("the tools that start a run start a separate, read-only one and say where the result is", async () => {
+  runs.length = 0;
+  const p = await call("draft_proposal", { scope: "portfolio" }, chat);
+  expect(p).toMatchObject({ link: `/proposals/${p.proposalId}`, trades: [], status: expect.stringMatching(/review/) });
+
+  expect(await call("look_up_funds", {}, chat)).toMatchObject({ fundsWithAllocationFound: 1, link: "/investments/funds" });
+  // The web run sees only public facts.
+  expect(runs[1]).toMatchObject({ web: true, prompt: expect.stringContaining("Vanguard Total Stock Market ETF; Ticker symbol VTI; ETF") });
+  expect(runs[1].prompt).not.toMatch(/Brokerage|5000/);
+
+  expect(await call("write_lesson", { term: "expense ratio" }, chat)).toEqual({ term: "Expense ratio", link: "/learn/expense-ratio" });
+  expect(await errorText("write_lesson", { term: "Moon money" })).toMatch(/isn't a glossary term/);
+  // None of those runs is a chat run, so none of them gets the writing tools.
+  expect(runs).toHaveLength(3);
+  for (const r of runs) expect(r.chat).toBeUndefined();
 });
 
 test("the Asset allocation tool reports Drift from the IPS, with Funds not yet split apart", async () => {

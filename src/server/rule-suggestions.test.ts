@@ -2,11 +2,10 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import type { AiRequest, AiRunner } from "./ai-runner";
 import { addRule } from "./categories";
 import { openDb, type Db } from "./db";
 import { accounts, connections, transactions } from "./db/schema";
-import { decideSuggestion, merchantSummary, pendingSuggestions, suggestRules } from "./rule-suggestions";
+import { decideSuggestion, merchantSummary, pendingSuggestions, ruleOverview, suggestRule } from "./rule-suggestions";
 
 let db: Db;
 let close: () => Promise<void>;
@@ -28,13 +27,7 @@ beforeAll(async () => {
 });
 afterAll(() => close());
 
-const runner = (suggestions: unknown[], calls: AiRequest[] = []): AiRunner => ({
-  stream: () => {
-    throw new Error("unused");
-  },
-  run: async (r) => (calls.push(r), { text: "", data: { suggestions } }),
-});
-const s = (contains: string, category: string) => ({ contains, category, reason: "Because." });
+const s = (contains: string, category: string) => suggestRule(db, "sandbox", { contains, category, reason: "Because." }, file);
 
 test("the merchant summary groups by merchant and masks long numbers", () => {
   const text = merchantSummary([
@@ -45,18 +38,14 @@ test("the merchant summary groups by merchant and masks long numbers", () => {
   expect(text).not.toMatch(/123456/);
 });
 
-test("only useful, new suggestions are kept; accepting saves the rule, rejecting stops it coming back", async () => {
-  const calls: AiRequest[] = [];
-  const n = await suggestRules(db, "sandbox", runner([
-    s("blue bottle", "food and drink"), // kept, with the existing spelling
-    s("uber", "Transportation"), // changes nothing
-    s("Netflix", "Entertainment"), // already a rule
-    s("zzz", "Travel"), // matches nothing
-    s("x", "Travel"), // too short
-  ], calls), file);
-  expect(n).toBe(1);
-  expect(calls[0].prompt).toContain('"netflix" → Entertainment');
-  expect(calls[0].schema).toMatchObject({ type: "object" });
+test("only useful, new Suggested rules are kept; accepting saves the rule, rejecting stops it coming back", async () => {
+  // Kept, with the existing spelling of the Category.
+  expect(await s("blue bottle", "food and drink")).toMatchObject({ contains: "blue bottle", category: "Food and drink", matching: 2, changing: 1 });
+  await expect(s("uber", "Transportation")).rejects.toThrow(/already in Transportation/);
+  await expect(s("Netflix", "Entertainment")).rejects.toThrow(/already saved/);
+  await expect(s("zzz", "Travel")).rejects.toThrow(/No Transaction contains/);
+  await expect(s("x", "Travel")).rejects.toThrow(/2 to 100 characters/);
+  await expect(s("Blue Bottle", "Food and drink")).rejects.toThrow(/already waiting/);
 
   const [p] = await pendingSuggestions(db, "sandbox");
   expect(p).toMatchObject({ contains: "blue bottle", category: "Food and drink", matching: 2, changing: 1 });
@@ -64,11 +53,15 @@ test("only useful, new suggestions are kept; accepting saves the rule, rejecting
   expect(JSON.parse(readFileSync(file, "utf8")).rules.at(-1)).toEqual({ contains: "blue bottle", category: "Food and drink" });
   await expect(decideSuggestion(db, "sandbox", p.id, true, file)).rejects.toThrow(/already decided/);
 
-  await suggestRules(db, "sandbox", runner([s("uber trip", "Travel")]), file);
-  const [q] = await pendingSuggestions(db, "sandbox");
+  const q = await s("uber trip", "Travel");
   expect(await decideSuggestion(db, "sandbox", q.id, false, file)).toMatch(/won't suggest/);
   expect(JSON.parse(readFileSync(file, "utf8")).rules).toHaveLength(2);
-  const again: AiRequest[] = [];
-  expect(await suggestRules(db, "sandbox", runner([s("Uber Trip", "travel")], again), file)).toBe(0);
-  expect(again[0].prompt).toMatch(/rejected[\s\S]*"uber trip" → Travel/);
+  await expect(s("Uber Trip", "travel")).rejects.toThrow(/rejected that rule before/);
+
+  expect(await ruleOverview(db, "sandbox", file)).toMatchObject({
+    savedRules: [{ contains: "netflix" }, { contains: "blue bottle" }],
+    suggestedRulesWaiting: [],
+    suggestedRulesRejected: [{ contains: "uber trip", category: "Travel" }],
+    merchants: expect.stringContaining('merchant "Uber"'),
+  });
 });

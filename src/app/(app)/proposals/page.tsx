@@ -14,11 +14,7 @@ export default function ProposalsPage() {
         <Term name="Proposal">Proposals</Term>
       </h1>
       <p className="max-w-2xl text-zinc-600 dark:text-zinc-400">
-        Claude drafts each Proposal; Leafly prices it from a fresh quote and checks it against your IPS and cash. Generate one from the{" "}
-        <Link href="/investments" className="text-emerald-700 underline dark:text-emerald-400">
-          Investments tab
-        </Link>
-        .
+        Claude drafts a Proposal when you ask for one in the chat; Leafly prices it from a fresh quote and checks it against your IPS and cash.
       </p>
       <Suspense fallback={<p className="text-zinc-500">Loading Proposals…</p>}>
         <List />

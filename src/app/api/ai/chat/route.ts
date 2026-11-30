@@ -14,7 +14,7 @@ export async function POST(request: Request) {
   if (!messages) return new Response("Bad request", { status: 400 });
 
   const prompt = chatPrompt(messages, pageContext((input as { page?: unknown }).page));
-  const events = getAiRunner().stream({ prompt, goals: true })[Symbol.asyncIterator]();
+  const events = getAiRunner().stream({ prompt, chat: true })[Symbol.asyncIterator]();
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {

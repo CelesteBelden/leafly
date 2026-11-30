@@ -14,13 +14,28 @@ import { loadPortfolio } from "../portfolio";
 import { listRecurring } from "../recurring";
 import { monthlySpending } from "../spending";
 import { listTransactions, parseFilters } from "../transactions";
+import type { AiRunner } from ".";
+import { ASSET_CLASSES } from "../asset-classes";
+import { CategoryError, rulesFile } from "../categories";
+import { lookUpFunds } from "../fund-facts";
+import { allTerms, termSlug } from "../glossary";
+import { writeLesson } from "../lessons";
+import type { Notifier } from "../notifier";
+import { generateProposal, getProposal, ProposalError } from "../proposals";
+import { QuoteError, type QuoteProvider } from "../quotes";
+import { ruleOverview, suggestRule } from "../rule-suggestions";
 
 /**
  * Leafly's tools for Claude, served over MCP by /api/mcp (docs/adr/0009). Every tool only
- * reads (docs/adr/0002), except suggest_goal, which only writes a Suggested goal for the owner
- * to accept (docs/adr/0011). Masking (docs/adr/0005): account masks, official names and any
- * personal identity data never leave; amounts, merchant names and Account names may.
+ * reads (docs/adr/0002), except the WRITE_TOOLS, registered only for the AI panel's chat
+ * (docs/adr/0011, docs/adr/0012): each writes a suggestion the owner decides on, or starts a
+ * separate run whose result the owner reviews. Masking (docs/adr/0005): account masks,
+ * official names and any personal identity data never leave; amounts, merchant names and
+ * Account names may.
  */
+
+/** What the writing tools need, given only for a chat run. */
+export type ChatTools = { runner: AiRunner; quotes: QuoteProvider; notifier: Notifier };
 
 /** Long digit runs in a bank's description can be account or reference numbers. */
 export const maskDigits = (s: string) => s.replace(/\d{4,}/g, "••••");
@@ -28,9 +43,17 @@ export const maskDigits = (s: string) => s.replace(/\d{4,}/g, "••••");
 const num = (v: string | null) => (v === null ? null : Number(v));
 const json = (data: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(data) }] });
 const readOnly = { readOnlyHint: true, openWorldHint: false } as const;
+const writes = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
 
-export function createToolServer(db: Db, env: string, now = new Date(), ipsPath = ipsFile()): McpServer {
+/** A problem Claude can fix or tell the owner about, returned as a tool error. */
+const SHOWN = [GoalError, CategoryError, ProposalError, QuoteError, IpsError];
+const failed = (e: unknown) => {
+  if (!SHOWN.some((E) => e instanceof E)) throw e;
+  return { isError: true, content: [{ type: "text" as const, text: (e as Error).message }] };
+};
+
+export function createToolServer(db: Db, env: string, now = new Date(), ipsPath = ipsFile(), chat?: ChatTools, rulesPath = rulesFile()): McpServer {
   const server = new McpServer({ name: "leafly", version: "1.0.0" });
 
   server.registerTool(
@@ -277,6 +300,96 @@ export function createToolServer(db: Db, env: string, now = new Date(), ipsPath 
   );
 
   server.registerTool(
+    "get_categorization_rules",
+    {
+      description:
+        "The owner's saved Categorization rules (the newest matching rule wins), Suggested rules waiting for the owner and ones they rejected, the Category names in use, and a summary of their merchants: how many Transactions each has, in which Categories, and Plaid's detailed category.",
+      annotations: readOnly,
+    },
+    async () => json(await ruleOverview(db, env, rulesPath)),
+  );
+
+  if (!chat) return server;
+
+  server.registerTool(
+    "suggest_rule",
+    {
+      description:
+        "Submits one Suggested rule: every Transaction whose merchant name or description contains `contains` (ignoring case) gets `category`. It applies only once the owner accepts it on the Transactions page, so say it's waiting for their Accept. Leafly refuses a rule that changes no Transaction or repeats a saved, waiting or rejected one.",
+      inputSchema: {
+        contains: z.string().max(100).describe("Text in the merchant name or description, matched ignoring case"),
+        category: z.string().max(60).describe("The Category those Transactions should get; prefer an existing name"),
+        reason: z.string().max(300).describe("One sentence for the owner: why this rule helps"),
+      },
+      annotations: writes,
+    },
+    async (a) => {
+      try {
+        const s = await suggestRule(db, env, a, rulesPath);
+        return json({ suggestedRuleId: s.id, category: s.category, matchingTransactions: s.matching, transactionsItWouldChange: s.changing, status: "Waiting for the owner to accept or reject it on the Transactions page." });
+      } catch (e) {
+        return failed(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "draft_proposal",
+    {
+      description:
+        "Drafts a Proposal in a separate run, for the whole Portfolio (a rebalance toward the IPS's Target allocation) or one Asset class. Leafly prices each trade from a fresh quote and checks it against the IPS and the cash available. Takes a minute or two. The Proposal waits for the owner's review; an Approval needs their PIN.",
+      inputSchema: { scope: z.enum(["portfolio", ...ASSET_CLASSES]).describe('"portfolio" for the whole Portfolio, or one Asset class') },
+      annotations: writes,
+    },
+    async ({ scope }) => {
+      try {
+        const id = await generateProposal({ db, ...chat }, env, scope, await loadIps(ipsPath), now);
+        const p = (await getProposal(db, env, id))!;
+        return json({
+          proposalId: id,
+          link: `/proposals/${id}`,
+          kind: p.kind,
+          summary: p.summary,
+          checks: p.checks,
+          trades: p.trades.map((t) => ({ action: t.action, quantity: Number(t.quantity), ticker: t.tickerSymbol, account: t.account, limitPrice: num(t.limitPrice), estimatedValue: num(t.estimatedValue), problem: t.problem })),
+          status: "Waiting for the owner's review.",
+        });
+      } catch (e) {
+        return failed(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "look_up_funds",
+    {
+      description:
+        "Looks up every Fund whose Look-through allocation isn't confirmed yet in public factsheets, with its Expense ratio. A separate web search does it and sees only each Fund's name, Ticker symbol and type. Takes a minute or two. The owner must confirm each Fund on the Funds page (/investments/funds) before it counts.",
+      annotations: { ...writes, idempotentHint: true },
+    },
+    async () => {
+      const found = await lookUpFunds(db, env, chat.runner);
+      return json({ fundsWithAllocationFound: found, link: "/investments/funds", status: "Waiting for the owner to confirm each Fund." });
+    },
+  );
+
+  server.registerTool(
+    "write_lesson",
+    {
+      description:
+        "Writes the Lesson for one glossary term in a separate run, with the owner's current numbers, replacing any earlier one. Takes about a minute.",
+      inputSchema: { term: z.string().max(80).describe('A glossary term, such as "Expense ratio"') },
+      annotations: writes,
+    },
+    async ({ term }) => {
+      const entry = allTerms().find((e) => e.term.toLowerCase() === term.trim().toLowerCase());
+      if (!entry) return { isError: true, content: [{ type: "text" as const, text: `"${term}" isn't a glossary term. Lessons exist only for glossary terms.` }] };
+      await writeLesson(db, env, entry, chat.runner);
+      return json({ term: entry.term, link: `/learn/${termSlug(entry.term)}` });
+    },
+  );
+
+  server.registerTool(
     "suggest_goal",
     {
       description: [
@@ -296,15 +409,14 @@ export function createToolServer(db: Db, env: string, now = new Date(), ipsPath 
         targetDate: DATE.optional().describe("When it should be reached, after today"),
         reason: z.string().max(2000).describe("Why this Goal and this target, citing the owner's own figures. Plain text, shown to the owner."),
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      annotations: writes,
     },
     async (a) => {
       try {
         const { id, currentValue } = await suggestGoal(db, env, a, now);
         return json({ suggestedGoalId: id, currentValue, status: "Waiting for the owner to accept or reject it in the app." });
       } catch (e) {
-        if (!(e instanceof GoalError)) throw e;
-        return { isError: true, content: [{ type: "text" as const, text: e.message }] };
+        return failed(e);
       }
     },
   );

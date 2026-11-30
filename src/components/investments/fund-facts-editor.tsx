@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { confirmFundAction, lookUpFundsAction, saveFundAction, type FundFormState } from "@/app/(app)/investments/actions";
+import { confirmFundAction, saveFundAction, type FundFormState } from "@/app/(app)/investments/actions";
 import { ASSET_CLASSES, assetClassSlug, type Allocation } from "@/server/asset-classes";
 
 const button = "rounded-md border border-zinc-300 px-3 py-1 text-sm hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800";
@@ -13,26 +13,6 @@ function Status({ state }: { state: FundFormState }) {
     <p aria-live="polite" className={`text-sm ${state.status === "error" ? "text-red-700 dark:text-red-400" : "text-zinc-600 dark:text-zinc-400"}`}>
       {state.message}
     </p>
-  );
-}
-
-/** Asks Claude to look up every Fund that isn't confirmed yet. */
-export function LookUpFunds({ count }: { count: number }) {
-  const [pending, start] = useTransition();
-  const [state, setState] = useState(idle);
-  return (
-    <div className="flex flex-col items-start gap-2">
-      <button type="button" disabled={pending || count === 0} onClick={() => start(async () => setState(await lookUpFundsAction()))} className={button}>
-        {pending ? "Claude is reading factsheets…" : `Ask Claude to look up ${count} Fund${count === 1 ? "" : "s"}`}
-      </button>
-      {pending ? (
-        <p aria-live="polite" className="text-sm text-zinc-600 dark:text-zinc-400">
-          Claude searches the web using only each Fund&apos;s public name and Ticker symbol. It takes a minute or two.
-        </p>
-      ) : (
-        <Status state={state} />
-      )}
-    </div>
   );
 }
 
