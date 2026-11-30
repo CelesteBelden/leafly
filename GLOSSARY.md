@@ -57,6 +57,9 @@ _Avoid_: tag, label
 An owner-approved pattern that assigns a Category to every matching Transaction.
 _Avoid_: filter, auto-tag
 
+**Suggested rule**:
+A Categorization rule Claude drafted from the owner's Transactions. It applies only once the owner accepts it.
+
 **Recurring charge**:
 A Transaction that repeats on a regular schedule; a subscription is one kind.
 _Avoid_: subscription (when meaning all Recurring charges)

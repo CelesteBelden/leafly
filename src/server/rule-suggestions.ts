@@ -1,6 +1,4 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
-import { z } from "zod";
-import type { AiRunner } from "./ai-runner";
 import { maskDigits } from "./ai-runner/tools";
 import { addRule, categorizeAll, categoryNames, CategoryError, loadRules, matches, rulesFile, tidy, type Rule } from "./categories";
 import type { Db } from "./db";
@@ -8,22 +6,10 @@ import { connections, ruleSuggestions, transactions } from "./db/schema";
 import { merchantKey } from "./recurring";
 
 /**
- * Claude suggests Categorization rules from Transaction history; the owner accepts or rejects
- * each one (docs/adr/0002). Claude only returns suggestions as data: this module checks them
- * and stores them, and only the owner's Accept saves a rule.
+ * Suggested rules: Categorization rules Claude submits from the AI panel's chat (docs/adr/0012);
+ * the owner accepts or rejects each one (docs/adr/0002). App code checks each suggestion and
+ * stores it, and only the owner's Accept saves a rule.
  */
-
-const SuggestionsSchema = z.object({
-  suggestions: z
-    .array(
-      z.object({
-        contains: z.string().describe("Text in the merchant name or description, matched ignoring case"),
-        category: z.string().describe("The Category those Transactions should get"),
-        reason: z.string().describe("One sentence for the owner: why this rule helps"),
-      }),
-    )
-    .max(10),
-});
 
 type Tx = { name: string; merchantName: string | null; category: string | null };
 
@@ -59,55 +45,42 @@ export function merchantSummary(list: (Tx & { detailed: string | null })[], limi
 
 const same = (a: Rule, b: Rule) => a.contains.toLowerCase() === b.contains.toLowerCase() && a.category.toLowerCase() === b.category.toLowerCase();
 
-// One suggestion run at a time.
-const g = globalThis as typeof globalThis & { __leaflySuggesting?: Promise<number> };
+/** What Claude needs to suggest rules: saved rules, Suggested rules so far, Category names and merchants. */
+export async function ruleOverview(db: Db, env: string, file = rulesFile()) {
+  const [rules, list, past] = await Promise.all([loadRules(file), envTransactions(db, env), db.select().from(ruleSuggestions).where(eq(ruleSuggestions.plaidEnv, env))]);
+  const pick = (status: string) => past.filter((s) => s.status === status).map((s) => ({ contains: s.contains, category: s.category }));
+  return {
+    savedRules: rules,
+    suggestedRulesWaiting: pick("pending"),
+    suggestedRulesRejected: pick("rejected"),
+    categories: await categoryNames(db, rules),
+    merchants: merchantSummary(list),
+  };
+}
 
-/** Asks Claude for Categorization rules and stores the ones worth the owner's time. Returns how many. */
-export function suggestRules(db: Db, env: string, runner: AiRunner, file = rulesFile()): Promise<number> {
-  g.__leaflySuggesting ??= (async () => {
-    const [rules, list, past] = await Promise.all([
-      loadRules(file),
-      envTransactions(db, env),
-      db.select().from(ruleSuggestions).where(eq(ruleSuggestions.plaidEnv, env)),
-    ]);
-    if (list.length === 0) throw new CategoryError("There are no Transactions to learn from yet.");
-    const names = await categoryNames(db, rules);
-    const rejected = past.filter((s) => s.status === "rejected");
-    const { data } = await runner.run({
-      prompt: `Suggest Categorization rules for the owner's Transactions. A rule gives every Transaction whose merchant name or description contains a piece of text (ignoring case) a Category, and the newest matching rule wins.
-
-Suggest a rule only where it fixes something: a merchant in a Category that's wrong or too general, or one merchant's Transactions split across Categories. Pick "contains" text that appears in that merchant's name or description and won't catch unrelated merchants. Prefer these existing Category names: ${names.join(", ")}.
-
-Rules already saved:
-${rules.map((r) => `- "${r.contains}" → ${r.category}`).join("\n") || "none"}
-
-Suggestions the owner rejected, so don't suggest them again:
-${rejected.map((r) => `- "${r.contains}" → ${r.category}`).join("\n") || "none"}
-
-The owner's merchants:
-${merchantSummary(list)}
-
-Return at most 8 suggestions, each with a one-sentence reason written for the owner. Return an empty list if nothing needs a rule. You don't need the leafly tools: everything is above.`,
-      schema: z.toJSONSchema(SuggestionsSchema, { target: "draft-07" }), // the CLI validates draft-07
-    });
-    const parsed = SuggestionsSchema.safeParse(data);
-    if (!parsed.success) throw new CategoryError("Claude's suggestions didn't come back in the right shape. Try again.");
-
-    const taken: Rule[] = [...rules, ...past.filter((s) => s.status !== "accepted")];
-    const keep: (Rule & { reason: string })[] = [];
-    for (const s of parsed.data.suggestions) {
-      const contains = tidy(s.contains);
-      const typed = tidy(s.category);
-      const category = names.find((n) => n.toLowerCase() === typed.toLowerCase()) ?? typed;
-      const rule = { contains, category };
-      // Worth showing only if it would change at least one Transaction's Category.
-      const useful = contains.length >= 2 && contains.length <= 100 && category && category.length <= 60 && list.some((t) => matches(t, contains) && t.category !== category);
-      if (useful && ![...taken, ...keep].some((r) => same(r, rule))) keep.push({ ...rule, reason: tidy(s.reason).slice(0, 300) });
-    }
-    if (keep.length) await db.insert(ruleSuggestions).values(keep.map((k) => ({ plaidEnv: env, ...k })));
-    return keep.length;
-  })().finally(() => (g.__leaflySuggesting = undefined));
-  return g.__leaflySuggesting;
+/**
+ * Stores one Suggested rule from Claude, if it's worth the owner's time: it must change at
+ * least one Transaction's Category and not repeat a saved rule or an earlier suggestion.
+ * Throws a CategoryError saying why not.
+ */
+export async function suggestRule(db: Db, env: string, s: { contains: string; category: string; reason: string }, file = rulesFile()): Promise<PendingSuggestion> {
+  const [rules, list, past] = await Promise.all([loadRules(file), envTransactions(db, env), db.select().from(ruleSuggestions).where(eq(ruleSuggestions.plaidEnv, env))]);
+  const names = await categoryNames(db, rules);
+  const contains = tidy(s.contains);
+  const typed = tidy(s.category);
+  const category = names.find((n) => n.toLowerCase() === typed.toLowerCase()) ?? typed;
+  const reason = tidy(s.reason).slice(0, 300);
+  if (contains.length < 2 || contains.length > 100) throw new CategoryError("The text to match must be 2 to 100 characters.");
+  if (!category || category.length > 60) throw new CategoryError("The Category must be 1 to 60 characters.");
+  const rule = { contains, category };
+  if (rules.some((r) => same(r, rule))) throw new CategoryError("That rule is already saved.");
+  const earlier = past.find((p) => p.status !== "accepted" && same(p, rule));
+  if (earlier) throw new CategoryError(earlier.status === "rejected" ? "The owner rejected that rule before; don't suggest it again." : "That rule is already waiting for the owner.");
+  const hits = list.filter((t) => matches(t, contains));
+  const changing = hits.filter((t) => t.category !== category).length;
+  if (changing === 0) throw new CategoryError(hits.length ? `Every Transaction containing "${contains}" is already in ${category}.` : `No Transaction contains "${contains}".`);
+  const [row] = await db.insert(ruleSuggestions).values({ plaidEnv: env, ...rule, reason }).returning({ id: ruleSuggestions.id });
+  return { id: row.id, ...rule, reason, matching: hits.length, changing };
 }
 
 export type PendingSuggestion = { id: number; contains: string; category: string; reason: string; matching: number; changing: number };

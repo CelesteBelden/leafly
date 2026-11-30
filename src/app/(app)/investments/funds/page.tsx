@@ -2,7 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Term } from "@/components/glossary/term";
-import { FundFactsEditor, LookUpFunds } from "@/components/investments/fund-facts-editor";
+import { FundFactsEditor } from "@/components/investments/fund-facts-editor";
 import { ASSET_CLASSES, type Allocation } from "@/server/asset-classes";
 import { formatMoney } from "@/server/balances";
 import { getDb } from "@/server/db";
@@ -22,8 +22,8 @@ export default function FundsPage() {
       </h1>
       <p className="max-w-2xl text-zinc-600 dark:text-zinc-400">
         A Fund is a wrapper, not an <Term name="Asset class" />. Leafly counts each Fund by its <Term name="Look-through allocation" />,
-        the split of what it holds, once you&apos;ve confirmed it. Claude can look each one up in the Fund company&apos;s public factsheet,
-        along with its <Term name="Expense ratio" />.
+        the split of what it holds, once you&apos;ve confirmed it. When you ask in the chat, Claude looks each one up in the Fund
+        company&apos;s public factsheet, along with its <Term name="Expense ratio" />.
       </p>
       <Suspense fallback={<p className="text-zinc-500">Loading Funds…</p>}>
         <Funds />
@@ -42,14 +42,11 @@ async function Funds() {
   const funds = await listFunds(await getDb(), plaidEnv());
   if (funds.length === 0) return <p className="text-zinc-600 dark:text-zinc-400">No Funds in your Portfolio.</p>;
   return (
-    <>
-      <LookUpFunds count={funds.filter((f) => !f.facts?.confirmedAt).length} />
-      <ul className="flex flex-col divide-y divide-zinc-200 dark:divide-zinc-800">
-        {funds.map((f) => (
-          <FundRow key={f.securityId} f={f} />
-        ))}
-      </ul>
-    </>
+    <ul className="flex flex-col divide-y divide-zinc-200 dark:divide-zinc-800">
+      {funds.map((f) => (
+        <FundRow key={f.securityId} f={f} />
+      ))}
+    </ul>
   );
 }
 

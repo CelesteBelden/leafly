@@ -36,7 +36,11 @@ Each of these sits behind one interface so the cloud version is a swap, not a re
 **Categories**
 - Plaid's categories are the starting point.
 - The owner can re-categorise any Transaction, and each correction becomes a Categorization rule.
-- Claude suggests new rules, and the owner accepts or rejects each one.
+- In the AI panel Claude suggests new rules as Suggested rules, and the owner accepts or rejects each one on the Transactions page.
+
+**Working with Claude**
+- Every Claude run starts from a conversation in the AI panel. Pages have no buttons that start Claude; they show what Claude produced and the owner's decisions ([ADR-0012](adr/0012-claude-starts-only-from-the-ai-panel.md)).
+- The chat's tools read the owner's data, or write a Suggested goal, a Suggested rule, a Proposal, a Fund's unconfirmed figures, or a Lesson. None of them moves money, changes the IPS or touches a Connection.
 
 **Notifications** (Windows) are sent only for:
 - a Connection that needs Re-authentication
@@ -56,7 +60,7 @@ Each of these sits behind one interface so the cloud version is a swap, not a re
 **Investments page**
 - The navigation bar along the top has an Investments tab, broken down by Asset class: stocks, bonds, cash, real estate, crypto, and other.
 - Each Fund counts by its Look-through allocation ([ADR-0008](adr/0008-funds-counted-by-look-through-allocation.md)).
-- Each Asset class view has a **Generate proposal** button. **Rebalance whole portfolio** sits at the top.
+- In the AI panel the owner asks Claude for a Proposal for one Asset class or a rebalance of the whole Portfolio, and for Claude to look up Funds' Look-through allocations, which the owner then confirms on the Funds page.
 - Every Proposal is checked against the whole Portfolio's Target allocation and the cash actually available before it's shown.
 
 **IPS and Strategies**
@@ -79,6 +83,7 @@ Each of these sits behind one interface so the cloud version is a swap, not a re
 
 **Learning**
 - Concept cards appear the first time a term is met.
+- Claude writes a Lesson, or writes it again with the latest numbers, when the owner asks in the AI panel.
 - Every Lesson follows the same layout: TL;DR, an explain-like-I'm-5 analogy, a diagram, the owner's own numbers, and a three-question Knowledge check generated from real data.
 - The Learn page tracks Levels by topic. No feature is locked behind a quiz.
 - Claude writes diagrams as Mermaid and charts as structured data, and the app draws both; Claude never returns raw HTML.
@@ -90,7 +95,7 @@ Each of these sits behind one interface so the cloud version is a swap, not a re
 2. **Dashboard.** Accounts and Balances, Transactions, Categories, spending, Net worth, Recurring charges, Unusual charges, and glossary hover explanations.
 3. **AI panel and learning.** The AI runner with read-only tools, the teaching skill, Concept cards, Lessons, Knowledge checks, and the Learn page.
 4. **Investments tab.** Asset class views, Look-through allocations, Drift, Expense ratios, Concentration risk, the IPS, and the Strategy explorer.
-5. **Proposals and Approval.** Generate proposal, Rebalance whole portfolio, PIN Approval, Order tickets, Reconciliation, expiry, and Policy revisions.
+5. **Proposals and Approval.** Proposals for one Asset class or the whole Portfolio, PIN Approval, Order tickets, Reconciliation, expiry, and Policy revisions.
 6. **Budgets and tax ideas.** Budgets per Category, and tax-aware ideas such as harvesting losses to offset gains.
 7. **Goals.** A Goals page tracking each Goal from synced data, and Suggested goals from the AI panel.
 8. **Later.** Deployment to Vercel and Neon. One-tap Approval if a personal brokerage account is opened at a broker with a trading API.

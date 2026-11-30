@@ -3,7 +3,6 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Reply } from "@/components/ai/reply";
 import { KnowledgeCheck } from "@/components/learn/knowledge-check";
-import { WriteLesson } from "@/components/learn/write-lesson";
 import { getDb } from "@/server/db";
 import { lookupSlug } from "@/server/glossary";
 import { latestLesson } from "@/server/lessons";
@@ -41,7 +40,7 @@ async function LessonView({ params }: { params: Promise<{ slug: string }> }) {
         <p className="text-zinc-600 dark:text-zinc-400">{entry.definition}</p>
       </header>
       {!stored ? (
-        <WriteLesson slug={slug} auto label="Write this Lesson" />
+        <p className="text-zinc-600 dark:text-zinc-400">No Lesson yet. Claude writes one with your own numbers when you ask for it in the chat.</p>
       ) : (
         <>
           <Part title="TL;DR">
@@ -61,7 +60,6 @@ async function LessonView({ params }: { params: Promise<{ slug: string }> }) {
           </Part>
           <footer className="flex flex-col gap-2 border-t border-zinc-200 pt-4 text-sm text-zinc-500 dark:border-zinc-800">
             <p>Written by Claude on {stored.createdAt.toLocaleDateString("en-US", { dateStyle: "long" })}, with your numbers from that day.</p>
-            <WriteLesson slug={slug} label="Write it again with my latest numbers" />
           </footer>
         </>
       )}
