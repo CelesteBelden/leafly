@@ -14,6 +14,10 @@
   --viz-3: #00b894;
   --viz-4: #f2a600;
   --viz-5: #ee7fac;
+  --viz-6: #008a17;
+  --viz-7: #6a4ce2;
+  /* A part folded into "Other", or not yet sorted: never a categorical hue. */
+  --viz-other: #9c9c9c;
   --viz-negative: #ec4647;
   --viz-grid: #e7e7e7;
   --viz-axis: #c2c2c2;
@@ -41,6 +45,9 @@
     --viz-3: #00a888;
     --viz-4: #d28e05;
     --viz-5: #e24d8b;
+    --viz-6: #0aac23;
+    --viz-7: #9887ef;
+    --viz-other: #7a7a7a;
     --viz-negative: #eb6263;
     --viz-grid: #303030;
     --viz-axis: #474747;
@@ -51,6 +58,36 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+}
+
+/* A modal (a metric's detail view) holds the page still; the gutter stops it shifting sideways. */
+html { scrollbar-gutter: stable; }
+html:has(dialog[open]) { overflow: hidden; }
+
+/*
+ * A Dashboard tile growing into its detail view (src/components/dashboard/metric-tiles.tsx):
+ * the card morphs and its figure glides to the header; the detail rises in (metric-rise) once
+ * the card has mostly grown. Closing reverses the morph.
+ */
+::view-transition-group(.metric-morph) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+::view-transition-image-pair(.metric-morph) {
+  animation-name: metric-soften;
+}
+@keyframes metric-soften {
+  40% { filter: blur(2px); }
+}
+@keyframes metric-rise {
+  from { opacity: 0; transform: translateY(12px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
 }
 
 /* Claude's replies in the AI panel (src/components/ai/reply.tsx), rendered from Markdown. */

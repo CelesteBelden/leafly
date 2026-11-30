@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useId, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { NetWorthPoint } from "@/server/net-worth";
 import { NET_WORTH_SERIES, type NetWorthKey as Key } from "./net-worth-series";
+import { svgId } from "./format";
 import { axisMoney, niceScale } from "./scale";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -16,6 +17,7 @@ const day = (d: string, year = false) =>
  */
 export function NetWorthChart({ points }: { points: NetWorthPoint[] }) {
   const [active, setActive] = useState<number | null>(null);
+  const uid = svgId(useId());
   const series = NET_WORTH_SERIES.filter((s) => points.some((p) => p[s.key] !== 0));
   const n = points.length;
 
@@ -96,7 +98,12 @@ export function NetWorthChart({ points }: { points: NetWorthPoint[] }) {
             <svg viewBox="0 0 1000 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible" aria-hidden>
               {series.map((s) => (
                 <g key={s.key}>
-                  <path d={area(s.key)} fill={s.color} fillOpacity={0.15} />
+                  {/* Fades away from its outer edge: down for assets, up toward zero for what is owed. */}
+                  <linearGradient id={`${uid}-${s.key}`} x1={0} x2={0} y1={s.owed ? 1 : 0} y2={s.owed ? 0 : 1}>
+                    <stop offset="0%" style={{ stopColor: s.color, stopOpacity: 0.4 }} />
+                    <stop offset="100%" style={{ stopColor: s.color, stopOpacity: 0.02 }} />
+                  </linearGradient>
+                  <path d={area(s.key)} fill={`url(#${uid}-${s.key})`} />
                   <path
                     d={line((i) => bands[i].b[s.key][1])}
                     fill="none"

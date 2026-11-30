@@ -20,7 +20,7 @@ test("a Budget is set, changed and removed per environment, using the existing C
 });
 
 test("progress compares each Budget with the month's spending, most used first", () => {
-  const month = { month: "2026-11", income: 500, spending: 117, cashFlow: 383, categories: [{ category: "Entertainment", amount: 89.4 }, { category: "Food and drink", amount: 16.33 }] };
+  const month = { month: "2026-11", income: 500, incomeSources: [], spending: 117, cashFlow: 383, categories: [{ category: "Entertainment", amount: 89.4 }, { category: "Food and drink", amount: 16.33 }] };
   expect(budgetProgress(month, [{ category: "Food and drink", monthly: 100 }, { category: "Entertainment", monthly: 60 }, { category: "Travel", monthly: 50 }])).toEqual([
     { category: "Entertainment", monthly: 60, spent: 89.4, left: -29.4, over: true },
     { category: "Food and drink", monthly: 100, spent: 16.33, left: 83.67, over: false },
