@@ -1,10 +1,11 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { suggestionsSinceAction } from "@/app/(app)/goals/actions";
 import { GoalSuggestion } from "@/components/goals/suggestion-card";
 import type { AiEvent } from "@/server/ai-runner";
+import { WRITE_TOOLS } from "@/server/ai-runner/write-tools";
 import type { SuggestionCard } from "@/server/goals";
 import { Reply } from "./reply";
 
@@ -41,6 +42,7 @@ export function AiPanel() {
   const busy = turns.at(-1)?.done === false;
   // Sent with each question, so Claude knows which page the owner has open.
   const page = usePathname();
+  const router = useRouter();
   const examples = page.startsWith("/goals") ? GOAL_EXAMPLES : EXAMPLES;
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -62,6 +64,7 @@ export function AiPanel() {
     setDraft("");
     const startedAt = new Date().toISOString();
     let suggested = false;
+    let wrote = false;
     try {
       const res = await fetch("/api/ai/chat", {
         method: "POST",
@@ -79,6 +82,7 @@ export function AiPanel() {
         for (const line of lines.filter(Boolean)) {
           const e = JSON.parse(line) as AiEvent;
           if (e.type === "tool" && e.name === "suggest_goal") suggested = true;
+          if (e.type === "tool" && (WRITE_TOOLS as readonly string[]).includes(e.name)) wrote = true;
           updateLast((t) =>
             e.type === "text" ? { ...t, text: t.text + e.text }
             : e.type === "tool" ? { ...t, tools: t.tools.includes(e.name) ? t.tools : [...t.tools, e.name] }
@@ -92,6 +96,10 @@ export function AiPanel() {
       updateLast((t) => ({ ...t, done: true, goals }));
     } catch (e) {
       updateLast((t) => ({ ...t, error: (e as Error).message, done: true }));
+    } finally {
+      // Claude saved something, such as Suggested rules or a Lesson: redraw the page behind the
+      // panel so it shows up without the owner having to reload.
+      if (wrote) router.refresh();
     }
   }
 
