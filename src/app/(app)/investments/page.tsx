@@ -186,11 +186,10 @@ async function DriftSection({ p }: { p: Portfolio }) {
           <Term name="Drift" />
         </h2>
         <p className="max-w-2xl text-sm text-zinc-600 dark:text-zinc-400">
-          Drift needs your <Term name="Investment Policy Statement (IPS)">IPS</Term>. Copy <code>data/investment-policy.md.example</code> to{" "}
-          <code>data/investment-policy.md</code> and make it your own: Leafly reads its <Term name="Target allocation" /> table.{" "}
-          Or{" "}
+          Drift needs your <Term name="Investment Policy Statement (IPS)">IPS</Term>, whose <Term name="Target allocation" /> it
+          measures against. Work your IPS out with Claude in the chat, or{" "}
           <Link href="/investments/policy" className="text-emerald-700 underline dark:text-emerald-400">
-            write it here
+            write it yourself
           </Link>
           .
         </p>

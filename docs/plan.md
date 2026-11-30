@@ -67,6 +67,7 @@ Each of these sits behind one interface so the cloud version is a swap, not a re
 - The IPS (`data/investment-policy.md`) drives Actionable proposals.
 - The Strategy explorer shows what each well-known Strategy would do with the real Portfolio.
 - The owner can adopt any Strategy through a Policy revision. Each revision shows a before-and-after comparison, needs the PIN, and is kept in version history.
+- In the AI panel, IPS onboarding walks the owner through each part of a first IPS with their own figures, and later Claude suggests Policy revisions. Each becomes a Suggested Policy revision the owner saves with the PIN or rejects ([ADR-0013](adr/0013-claude-suggests-policy-revisions.md)).
 
 **Proposals**
 - Claude only drafts Proposals ([ADR-0002](adr/0002-claude-proposes-the-owner-decides.md)).

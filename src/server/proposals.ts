@@ -256,7 +256,7 @@ export function generateProposal(
 ): Promise<number> {
   if (g.__leaflyProposing) throw new ProposalError("Claude is already drafting a Proposal. Wait for it to finish.");
   g.__leaflyProposing = (async () => {
-    if (!ips) throw new ProposalError("Proposals follow your IPS, so create data/investment-policy.md first (see the Investments tab).");
+    if (!ips) throw new ProposalError("Proposals follow your IPS, and there isn't one yet. Work it out with Claude in the chat, or write it on the Policy page (/investments/policy).");
     const { db } = deps;
     const { ctx, allocations } = await loadContext(db, env, ips);
     const accountList = [...ctx.accounts].map(([id, a]) => `- ${a.name} (id ${id}): ${money(ctx.cash.get(id) ?? 0)} in cash`).join("\n");

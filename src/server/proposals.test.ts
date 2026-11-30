@@ -141,7 +141,7 @@ test("checks catch buys the cash can't cover and trades that move an Asset class
 });
 
 test("without an IPS there's no Proposal", async () => {
-  await expect(generateProposal({ db, runner: runner(draft([])), quotes, notifier: silent }, "sandbox", "portfolio", null, now)).rejects.toThrow(/create data\/investment-policy.md/);
+  await expect(generateProposal({ db, runner: runner(draft([])), quotes, notifier: silent }, "sandbox", "portfolio", null, now)).rejects.toThrow(/there isn't one yet/);
 });
 
 test("only an unexpired Actionable proposal can be approved, once; any proposed one can be rejected", async () => {

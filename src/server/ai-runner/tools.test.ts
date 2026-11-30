@@ -88,7 +88,7 @@ const errorText = async (name: string, args: Record<string, unknown>) => {
 };
 
 const READS = [
-  "get_asset_allocation", "get_balances", "get_categorization_rules", "get_costs_and_concentration", "get_goals", "get_holdings", "get_net_worth_history", "get_recurring_charges", "get_spending", "list_transactions",
+  "get_asset_allocation", "get_balances", "get_categorization_rules", "get_costs_and_concentration", "get_goals", "get_holdings", "get_ips", "get_net_worth_history", "get_recurring_charges", "get_spending", "list_transactions",
 ];
 
 test("every tool only reads, and only a chat run gets the writing tools (docs/adr/0012)", async () => {
@@ -152,6 +152,21 @@ test("suggest_rule stores a Suggested rule only when it would change something",
   expect(await errorText("suggest_rule", { contains: "Starbucks", category: "coffee", reason: "" })).toMatch(/already waiting/);
   expect(await errorText("suggest_rule", { contains: "zelle", category: "Transfer out", reason: "" })).toMatch(/already in Transfer out/);
   expect((await call("get_categorization_rules")).suggestedRulesWaiting).toEqual([{ contains: "starbucks", category: "Coffee" }]);
+});
+
+test("the IPS tools only suggest: onboarding is for a first IPS, and a revision waits for the owner", async () => {
+  const targets = [{ assetClass: "Stocks", targetPercent: 100, allowedDriftPercent: 5 }];
+  expect(await errorText("draft_initial_ips", { goals: ["Retirement"], timeHorizon: "30 years", riskTolerance: "High", targets, rules: [], exclusions: [], note: "First." })).toMatch(
+    /already has an IPS/,
+  );
+  const { ips } = await call("get_ips");
+  expect(ips).toContain("## Target allocation");
+  expect(await errorText("suggest_policy_revision", { text: ips.replace("| Stocks | 80% |", "| Stocks | 90% |"), note: "More stocks." })).toMatch(/adds up to 110%/);
+  const r = await call("suggest_policy_revision", { text: ips.replace("Moderate.", "Moderate to high."), note: "You said you'd hold through a drop." }, chat);
+  expect(r).toMatchObject({ link: "/investments/policy", status: expect.stringMatching(/PIN/) });
+  expect((await call("get_ips")).waitingForOwner).toMatchObject({ kind: "revision", note: "You said you'd hold through a drop.", outOfDate: false });
+  // The IPS itself is unchanged until the owner saves it.
+  expect((await call("get_ips")).ips).toBe(ips);
 });
 
 test("the tools that start a run start a separate, read-only one and say where the result is", async () => {
