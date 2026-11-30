@@ -39,7 +39,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Link href="/goals" className="hover:underline">Goals</Link>
             <Link href="/investments" className="hover:underline">Investments</Link>
             <Link href="/proposals" className="hover:underline">Proposals</Link>
-            <Link href="/connections" className="hover:underline">Connections</Link>
             <Link href="/learn" className="hover:underline">Learn</Link>
             <span className="ml-auto">
               <Suspense fallback={null}>
