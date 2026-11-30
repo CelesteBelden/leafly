@@ -77,6 +77,30 @@ export function groupPortfolio(
 }
 
 /** Every current Holding in one Plaid environment, by Asset class. */
+export type AccountAwaitingHoldings = { id: string; name: string; subtype: string | null; institution: string; currentBalance: number | null };
+
+/**
+ * Investment Accounts with no current Holdings, such as a new Connection's while Plaid is still
+ * preparing its investment data. They aren't in the Portfolio, so the Investments tab lists
+ * them on their own rather than leave them out of sight.
+ */
+export async function accountsAwaitingHoldings(db: Db, env: string): Promise<AccountAwaitingHoldings[]> {
+  const rows = await db
+    .select({ id: accounts.id, name: accounts.name, subtype: accounts.subtype, institution: connections.institutionName, currentBalance: accounts.currentBalance })
+    .from(accounts)
+    .innerJoin(connections, eq(connections.id, accounts.connectionId))
+    .where(
+      and(
+        eq(connections.plaidEnv, env),
+        isNull(connections.removedAt),
+        sql`(${connections.kind} = 'investment' or ${accounts.type} in ('investment', 'brokerage'))`,
+        sql`not exists (select 1 from ${holdings} where ${holdings.accountId} = ${accounts.id} and ${holdings.removedAt} is null)`,
+      ),
+    )
+    .orderBy(connections.institutionName, accounts.name);
+  return rows.map((r) => ({ ...r, currentBalance: r.currentBalance === null ? null : Number(r.currentBalance) }));
+}
+
 export async function loadPortfolio(db: Db, env: string, allocations = new Map<string, Allocation>()): Promise<Portfolio> {
   const rows = await db
     .select({

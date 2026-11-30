@@ -1,5 +1,35 @@
 import { expect, test } from "vitest";
-import { assetClassOf, groupPortfolio, type Allocation } from "./portfolio";
+import { openDb } from "./db";
+import { accounts, connections, holdings, securities } from "./db/schema";
+import { accountsAwaitingHoldings, assetClassOf, groupPortfolio, type Allocation } from "./portfolio";
+
+test("investment Accounts with no current Holdings are listed as waiting for them", async () => {
+  const { db, close } = await openDb();
+  const FID = "00000000-0000-4000-8000-000000000001";
+  const BANK = "00000000-0000-4000-8000-000000000002";
+  await db.insert(connections).values([
+    { id: FID, plaidItemId: "i1", institutionId: "ins_12", institutionName: "Fidelity", kind: "investment", plaidEnv: "production" },
+    { id: BANK, plaidItemId: "i2", institutionId: "ins_9", institutionName: "Bank", kind: "bank", plaidEnv: "production" },
+  ]);
+  await db.insert(accounts).values([
+    { id: "401k", connectionId: FID, name: "Employee Investment Plan", type: "investment", subtype: "401k", currentBalance: "1234.5" },
+    { id: "hsa", connectionId: FID, name: "Health Savings Account", type: "investment", subtype: "hsa", currentBalance: "0" },
+    { id: "brk", connectionId: FID, name: "Brokerage", type: "investment", subtype: "brokerage", currentBalance: "100" },
+    { id: "chk", connectionId: BANK, name: "Checking", type: "depository", currentBalance: "500" },
+  ]);
+  await db.insert(securities).values({ id: "vti", name: "VTI", tickerSymbol: "VTI", type: "etf" });
+  await db.insert(holdings).values([
+    { accountId: "brk", securityId: "vti", connectionId: FID, quantity: "1", institutionValue: "100" },
+    // A Holding that's no longer held doesn't count.
+    { accountId: "hsa", securityId: "vti", connectionId: FID, quantity: "1", institutionValue: "0", removedAt: new Date() },
+  ]);
+  expect(await accountsAwaitingHoldings(db, "production")).toEqual([
+    { id: "401k", name: "Employee Investment Plan", subtype: "401k", institution: "Fidelity", currentBalance: 1234.5 },
+    { id: "hsa", name: "Health Savings Account", subtype: "hsa", institution: "Fidelity", currentBalance: 0 },
+  ]);
+  expect(await accountsAwaitingHoldings(db, "sandbox")).toEqual([]);
+  await close();
+});
 
 const h = (securityId: string, type: string, value: number, more: { sector?: string; isCashEquivalent?: boolean } = {}) => ({
   accountId: "acc",
